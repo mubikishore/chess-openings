@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Chess Openings — Mubi</title>
-<meta name="description" content="Learn three chess openings by playing them: London, Caro-Kann, Sicilian Dragon.">
+<meta name="description" content="Learn three chess openings by playing them: London, Caro-Kann, Sicilian Dragon. Variations, traps, a coach bot, think-ahead training.">
 <style>
   :root{
     --bg:#302e2b; --panel:#262421; --panel2:#3d3a37; --text:#f2f0eb; --muted:#b8b4ac;
@@ -30,9 +30,14 @@
   .card .stars .off{color:#5a564f}
   .card .weak{font-size:11px;color:#ff9c9c;font-weight:700;min-height:14px}
   .modes{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px}
-  .modes button{font:inherit;font-weight:700;font-size:14.5px;border:0;border-radius:12px;padding:13px 0;
+  .modes button{font:inherit;font-weight:700;font-size:14px;border:0;border-radius:12px;padding:12px 0;
     cursor:pointer;background:var(--panel2);color:var(--muted)}
   .modes button.on{background:var(--green);color:#fff;box-shadow:0 3px 0 var(--green-d)}
+  .chips{display:none;flex-wrap:wrap;gap:6px;margin:-4px 0 12px}
+  .chips.show{display:flex}
+  .chips button{font:inherit;font-weight:700;font-size:13px;border:0;border-radius:20px;padding:8px 13px;
+    cursor:pointer;background:var(--panel2);color:var(--muted)}
+  .chips button.on{background:var(--amber);color:#262421}
   .bar{display:flex;align-items:center;gap:8px;padding:6px 2px;min-height:34px}
   .bar .who{font-weight:700;font-size:14px}
   .bar .cap{display:flex;align-items:center;flex-wrap:wrap;line-height:0}
@@ -59,13 +64,15 @@
     border:2px solid var(--green);border-radius:14px;padding:12px 14px;display:none;
     box-shadow:0 8px 28px rgba(0,0,0,.55)}
   .pop.show{display:block;animation:popin .18s ease-out}
+  .pop.warn{border-color:var(--amber)}
   .pop .top{display:flex;gap:12px;align-items:center}
   .pop .navbtns{display:flex;gap:8px;margin-top:10px}
-  .pop .navbtns button{flex:1;font:inherit;font-weight:800;font-size:16px;border:0;border-radius:10px;
+  .pop .navbtns button{flex:1;font:inherit;font-weight:800;font-size:15.5px;border:0;border-radius:10px;
     padding:12px 0;cursor:pointer;background:var(--panel2);color:var(--text)}
   .pop .navbtns button.next{background:var(--green);color:#fff;box-shadow:0 3px 0 var(--green-d)}
   .pop .navbtns button:disabled{opacity:.35;cursor:default}
   .row button:disabled{opacity:.35;cursor:default}
+  .row button.armed{background:var(--amber);color:#262421}
   #btnSound{float:right;font:inherit;font-size:20px;background:var(--panel2);color:var(--text);
     border:0;border-radius:10px;padding:6px 12px;cursor:pointer;margin-top:4px}
   @keyframes popin{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
@@ -91,7 +98,7 @@
   .moves span.cur{background:var(--green);color:#fff}
   .moves span.mine{color:var(--text)}
   .foot{color:var(--muted);font-size:12.5px;text-align:center;margin-top:18px;line-height:1.5}
-  @media (max-width:400px){ .card .nm{font-size:13.5px} .prompt .big{font-size:21px} .modes button{font-size:13px} }
+  @media (max-width:400px){ .card .nm{font-size:13.5px} .prompt .big{font-size:21px} .modes button{font-size:12.5px} }
 </style>
 </head>
 <body>
@@ -104,7 +111,11 @@
   <button id="modeGuided" class="on">▶ Guided</button>
   <button id="modeTest">★ Test me</button>
   <button id="modeDrill">🎯 Weak moves</button>
+  <button id="modeTraps">🪤 Traps</button>
+  <button id="modeBot">🤖 Play bot</button>
+  <button id="modeThink">🔭 Think ahead</button>
 </div>
+<div class="chips" id="chips"></div>
 
 <div class="bar" id="barTop"></div>
 <div class="boardwrap" id="boardwrap">
@@ -123,6 +134,7 @@
 
 <div class="row">
   <button id="btnHint">💡 Hint</button>
+  <button id="btnWhatIf">🤔 What if?</button>
   <button id="btnRestart">↺ Restart</button>
 </div>
 
@@ -132,54 +144,211 @@
 
 <script>
 "use strict";
-/* ---------- data: u=UCI, s=SAN, w=one-line why ---------- */
+/* ---------- data: u=UCI, s=SAN, w=one-line why. lines[0]=main, rest=opponent variations ---------- */
+const M=(u,s,w)=>({u,s,w});
 const OPENINGS=[
  {id:"london",name:"London",color:"w",tag:"Best first opening. Same setup every game.",
   plan:["🏰 King castled, pyramid c3–d4–e3 holds the centre","♞ Knight sits on e5, backed by f4 — hard to kick out","🎯 Attack h7 with Bd3 + Qd1–h5 ideas; break with e4 later"],
-  moves:[
-  {u:"d2d4",s:"d4",w:"Take the centre. This pawn is your anchor all game."},{u:"d7d5",s:"d5",w:"He grabs centre too. Fine — your setup doesn't care."},
-  {u:"c1f4",s:"Bf4",w:"Bishop out NOW, before e3 locks it in. It eyes c7."},{u:"g8f6",s:"Nf6",w:"He develops and watches e4/h5."},
-  {u:"e2e3",s:"e3",w:"Open the other bishop's door. Pyramid starts."},{u:"e7e6",s:"e6",w:"He frees his bishop — and locks in the other one."},
-  {u:"g1f3",s:"Nf3",w:"Knight toward the centre, guards d4 and h4."},{u:"c7c5",s:"c5",w:"He attacks your d4 pawn from the side."},
-  {u:"c2c3",s:"c3",w:"Hold d4. Pyramid complete: c3–d4–e3."},{u:"b8c6",s:"Nc6",w:"More pressure on d4. Your pyramid holds it."},
-  {u:"b1d2",s:"Nbd2",w:"Second knight joins — supports e4 and e5 jumps."},{u:"f8d6",s:"Bd6",w:"He offers a bishop trade. You don't want it."},
-  {u:"f4g3",s:"Bg3",w:"Step aside, keep your good bishop. It still eyes c7."},{u:"e8g8",s:"O-O",w:"His king tucks away on the kingside."},
-  {u:"f1d3",s:"Bd3",w:"Aim at h7 — the weak square next to his king."},{u:"b7b6",s:"b6",w:"He prepares to fianchetto his bishop."},
-  {u:"f3e5",s:"Ne5",w:"Knight lands in the centre. Attacking c6 and f7."},{u:"c8b7",s:"Bb7",w:"His bishop joins the long diagonal."},
-  {u:"f2f4",s:"f4",w:"Back up the knight with a pawn. Now you're attacking."}
+  lines:[
+  [M("d2d4","d4","Take the centre. This pawn is your anchor all game."),M("d7d5","d5","He grabs centre too. Fine — your setup doesn't care."),
+   M("c1f4","Bf4","Bishop out NOW, before e3 locks it in. It eyes c7."),M("g8f6","Nf6","He develops and watches e4/h5."),
+   M("e2e3","e3","Open the other bishop's door. Pyramid starts."),M("e7e6","e6","He frees his bishop — and locks in the other one."),
+   M("g1f3","Nf3","Knight toward the centre, guards d4 and h4."),M("c7c5","c5","He attacks your d4 pawn from the side."),
+   M("c2c3","c3","Hold d4. Pyramid complete: c3–d4–e3."),M("b8c6","Nc6","More pressure on d4. Your pyramid holds it."),
+   M("b1d2","Nbd2","Second knight joins — supports e4 and e5 jumps."),M("f8d6","Bd6","He offers a bishop trade. You don't want it."),
+   M("f4g3","Bg3","Step aside, keep your good bishop. It still eyes c7."),M("e8g8","O-O","His king tucks away on the kingside."),
+   M("f1d3","Bd3","Aim at h7 — the weak square next to his king."),M("b7b6","b6","He prepares to fianchetto his bishop."),
+   M("f3e5","Ne5","Knight lands in the centre. Attacking c6 and f7."),M("c8b7","Bb7","His bishop joins the long diagonal."),
+   M("f2f4","f4","Back up the knight with a pawn. Now you're attacking.")],
+  /* variation: King's Indian setup */
+  [M("d2d4","d4","Take the centre. This pawn is your anchor all game."),M("g8f6","Nf6","No d5 — he's building a King's Indian setup."),
+   M("c1f4","Bf4","Same London. Bishop out first, always."),M("g7g6","g6","Fianchetto coming. His bishop will eye your centre."),
+   M("e2e3","e3","Pyramid starts, same as always."),M("f8g7","Bg7","Dragon-style bishop on the long diagonal."),
+   M("g1f3","Nf3","Develop, guard d4."),M("e8g8","O-O","King safe early."),
+   M("f1e2","Be2","Modest square — Bd3 would get hit by e5 breaks here."),M("d7d6","d6","He supports an e5 or c5 break."),
+   M("e1g1","O-O","Castle. Your king is safe, now expand."),M("c7c5","c5","He hits d4 from the side, as usual."),
+   M("c2c3","c3","Pyramid holds d4."),M("b8c6","Nc6","More pressure on d4."),
+   M("b1d2","Nbd2","Knight supports e4/e5 jumps."),M("b7b6","b6","He prepares Bb7."),
+   M("h2h3","h3","Give your bishop a retreat square on h2."),M("c8b7","Bb7","Bishop on the diagonal."),
+   M("a2a4","a4","Grab queenside space. Slow squeeze, London style.")],
+  /* variation: early c5 */
+  [M("d2d4","d4","Take the centre. This pawn is your anchor all game."),M("d7d5","d5","He grabs centre too. Fine — your setup doesn't care."),
+   M("c1f4","Bf4","Bishop out NOW, before e3 locks it in. It eyes c7."),M("c7c5","c5","Early c5! He hits d4 before developing."),
+   M("e2e3","e3","Don't grab c5 — just build the pyramid."),M("b8c6","Nc6","Pressure on d4 grows."),
+   M("c2c3","c3","Hold d4. Pyramid complete."),M("g8f6","Nf6","Normal development."),
+   M("b1d2","Nd2","Knight out, supports e4."),M("e7e6","e6","He frees his bishop."),
+   M("g1f3","Ngf3","Second knight joins. Same setup, different order."),M("f8d6","Bd6","Bishop trade offered. Decline it."),
+   M("f4g3","Bg3","Keep your good bishop."),M("e8g8","O-O","His king tucks away."),
+   M("f1d3","Bd3","Aim at h7."),M("b7b6","b6","Preparing Bb7."),
+   M("f3e5","Ne5","Knight into the centre."),M("c8b7","Bb7","Bishop joins."),
+   M("f2f4","f4","Back the knight. You're attacking — same as the main line.")],
+  /* variation: bishop mirror Bf5 */
+  [M("d2d4","d4","Take the centre. This pawn is your anchor all game."),M("d7d5","d5","He grabs centre too. Fine — your setup doesn't care."),
+   M("c1f4","Bf4","Bishop out NOW, before e3 locks it in. It eyes c7."),M("c8f5","Bf5","He mirrors you — bishop out before e6."),
+   M("e2e3","e3","Pyramid starts. His bishop is fine, ignore it."),M("e7e6","e6","Now his other bishop is locked in."),
+   M("c2c4","c4","New idea: hit d5 while his queenside is loose."),M("d5c4","dxc4","He takes. You'll recapture with tempo."),
+   M("f1c4","Bxc4","Bishop recaptures, eyeing f7."),M("g8f6","Nf6","Development."),
+   M("b1c3","Nc3","Knight pressures d5 and e4 squares."),M("c7c6","c6","He shores up d5."),
+   M("g1f3","Nf3","Develop everything."),M("b8d7","Nbd7","Knight supports e5/c5 breaks."),
+   M("e1g1","O-O","Castle — king safe."),M("f8d6","Bd6","Trade offer again."),
+   M("f4g5","Bg5","Pin his knight to the queen instead of trading."),M("e8g8","O-O","He castles into the pin."),
+   M("d1e2","Qe2","Connect rooks, eye e4 break next.")]
  ]},
  {id:"caro",name:"Caro-Kann",color:"b",tag:"Solid first defence for Black.",
   plan:["🧱 Wall with no weaknesses — bishop escaped before e6","♞ Knights to d7 and f6, then challenge his centre","🎯 Break with c5 later; endgames usually favour you"],
-  moves:[
-  {u:"e2e4",s:"e4",w:"He takes the centre. You have a plan for this."},{u:"c7c6",s:"c6",w:"Prepare d5 — without trapping your bishop like the French."},
-  {u:"d2d4",s:"d4",w:"Big centre. You're about to challenge it."},{u:"d7d5",s:"d5",w:"Challenge the centre. He must decide now."},
-  {u:"b1c3",s:"Nc3",w:"He defends e4 with the knight."},{u:"d5e4",s:"dxe4",w:"Take it — he spends a move recapturing."},
-  {u:"c3e4",s:"Nxe4",w:"Knight lands centre, eyeing your kingside."},{u:"c8f5",s:"Bf5",w:"Bishop OUT first. This is the whole Caro-Kann point."},
-  {u:"e4g3",s:"Ng3",w:"He attacks your bishop. Just step back."},{u:"f5g6",s:"Bg6",w:"Stay outside the pawn chain, keep the diagonal."},
-  {u:"h2h4",s:"h4",w:"He threatens h5 to trap your bishop."},{u:"h7h6",s:"h6",w:"Give your bishop a hiding square on h7."},
-  {u:"g1f3",s:"Nf3",w:"He develops. Nothing scary."},{u:"b8d7",s:"Nd7",w:"Knight out, ready to challenge e5 and support c5."},
-  {u:"h4h5",s:"h5",w:"He pushes again — your bishop just drops back."},{u:"g6h7",s:"Bh7",w:"Safe. He pushed pawns, you lost nothing."},
-  {u:"f1d3",s:"Bd3",w:"He offers the bishop trade."},{u:"h7d3",s:"Bxd3",w:"Take it — trade his best bishop for yours."},
-  {u:"d1d3",s:"Qxd3",w:"Queen recaptures, a bit exposed."},{u:"e7e6",s:"e6",w:"Open the last bishop. Solid wall, no weaknesses."}
+  lines:[
+  [M("e2e4","e4","He takes the centre. You have a plan for this."),M("c7c6","c6","Prepare d5 — without trapping your bishop like the French."),
+   M("d2d4","d4","Big centre. You're about to challenge it."),M("d7d5","d5","Challenge the centre. He must decide now."),
+   M("b1c3","Nc3","He defends e4 with the knight."),M("d5e4","dxe4","Take it — he spends a move recapturing."),
+   M("c3e4","Nxe4","Knight lands centre, eyeing your kingside."),M("c8f5","Bf5","Bishop OUT first. This is the whole Caro-Kann point."),
+   M("e4g3","Ng3","He attacks your bishop. Just step back."),M("f5g6","Bg6","Stay outside the pawn chain, keep the diagonal."),
+   M("h2h4","h4","He threatens h5 to trap your bishop."),M("h7h6","h6","Give your bishop a hiding square on h7."),
+   M("g1f3","Nf3","He develops. Nothing scary."),M("b8d7","Nd7","Knight out, ready to challenge e5 and support c5."),
+   M("h4h5","h5","He pushes again — your bishop just drops back."),M("g6h7","Bh7","Safe. He pushed pawns, you lost nothing."),
+   M("f1d3","Bd3","He offers the bishop trade."),M("h7d3","Bxd3","Take it — trade his best bishop for yours."),
+   M("d1d3","Qxd3","Queen recaptures, a bit exposed."),M("e7e6","e6","Open the last bishop. Solid wall, no weaknesses.")],
+  /* variation: Advance */
+  [M("e2e4","e4","He takes the centre. You have a plan for this."),M("c7c6","c6","Prepare d5 — without trapping your bishop like the French."),
+   M("d2d4","d4","Big centre. You're about to challenge it."),M("d7d5","d5","Challenge the centre. He must decide now."),
+   M("e4e5","e5","Advance! He grabs space and locks the centre."),M("c8f5","Bf5","Bishop OUT before e6. Even more important now."),
+   M("g1f3","Nf3","He develops, watching d4."),M("e7e6","e6","Wall goes up — bishop already escaped."),
+   M("f1e2","Be2","Quiet development."),M("b8d7","Nd7","Knight supports the c5 break."),
+   M("e1g1","O-O","He castles."),M("g8e7","Ne7","Knight heads to f5 or g6, eyeing d4."),
+   M("c2c3","c3","He shores up d4."),M("c6c5","c5","THE break. Attack his pawn chain at the base."),
+   M("c1e3","Be3","He defends d4 with the bishop."),M("c5d4","cxd4","Trade his centre pawn, open lines."),
+   M("c3d4","cxd4","He recaptures with the c-pawn."),M("e7g6","Ng6","Knight reroutes, eyeing e5 and f4."),
+   M("b1c3","Nc3","He develops, defending d5 ideas."),M("f8b4","Bb4","Pin the knight. Pressure everywhere."),
+   M("d1b3","Qb3","He hits b7 and your bishop."),M("b4c3","Bxc3","Trade bishop for knight, damage his pawns."),
+   M("b2c3","bxc3","Doubled pawns for him."),M("e8g8","O-O","Castle. Solid, active — classic Caro-Kann.")],
+  /* variation: Exchange */
+  [M("e2e4","e4","He takes the centre. You have a plan for this."),M("c7c6","c6","Prepare d5 — without trapping your bishop like the French."),
+   M("d2d4","d4","Big centre. You're about to challenge it."),M("d7d5","d5","Challenge the centre. He must decide now."),
+   M("e4d5","exd5","Exchange — he trades centre pawns."),M("c6d5","cxd5","Recapture. Symmetrical, solid, no weaknesses."),
+   M("f1d3","Bd3","Bishop aims at h7 already."),M("b8c6","Nc6","Develop, pressure d4."),
+   M("c2c3","c3","He builds a little pyramid."),M("g8f6","Nf6","Knight out, eyeing e4."),
+   M("c1f4","Bf4","His bishop comes out too."),M("c8g4","Bg4","Pin his knight before it moves. Annoying and good."),
+   M("d1b3","Qb3","He hits b7 and d5."),M("d8d7","Qd7","Defend b7 calmly. No panic."),
+   M("b1d2","Nd2","Knight develops."),M("e7e6","e6","Open the last bishop."),
+   M("g1f3","Ngf3","He completes development."),M("f8d6","Bd6","Offer the bishop trade."),
+   M("f4d6","Bxd6","He takes."),M("d7d6","Qxd6","Queen recaptures, central and active."),
+   M("e1g1","O-O","He castles."),M("e8g8","O-O","You castle. Equal, solid — outplay him later.")]
  ]},
  {id:"dragon",name:"Dragon",color:"b",tag:"Spicy. Sharp races, learn later.",
   plan:["🐉 Dragon bishop on g7 breathes down the long diagonal","🏰 He castles long, you attack his king with Rc8 + pawn pushes","⚠️ Race: he storms your king too — every tempo counts"],
-  moves:[
-  {u:"e2e4",s:"e4",w:"He takes the centre. Sicilian time."},{u:"c7c5",s:"c5",w:"Fight for d4 from the side. The Sicilian."},
-  {u:"g1f3",s:"Nf3",w:"He prepares d4."},{u:"d7d6",s:"d6",w:"Support c5, open your bishop's path."},
-  {u:"d2d4",s:"d4",w:"He opens the centre."},{u:"c5d4",s:"cxd4",w:"Trade your c-pawn for his centre pawn. Good deal."},
-  {u:"f3d4",s:"Nxd4",w:"Knight centre — strong, but a target."},{u:"g8f6",s:"Nf6",w:"Attack e4. He must defend it."},
-  {u:"b1c3",s:"Nc3",w:"He defends e4 and develops."},{u:"g7g6",s:"g6",w:"The Dragon: bishop fianchetto coming."},
-  {u:"c1e3",s:"Be3",w:"He builds toward the Yugoslav Attack."},{u:"f8g7",s:"Bg7",w:"Your dragon bishop. It breathes down the diagonal."},
-  {u:"f2f3",s:"f3",w:"He guards e4 and prepares g4 pawn storm."},{u:"e8g8",s:"O-O",w:"King safe. Now the race begins."},
-  {u:"d1d2",s:"Qd2",w:"He lines up Bh6 to trade your dragon."},{u:"b8c6",s:"Nc6",w:"Pressure d4, develop with tempo."},
-  {u:"f1c4",s:"Bc4",w:"Bishop eyes f7 — watch that square."},{u:"c8d7",s:"Bd7",w:"Connect rooks, aim at his queenside king."},
-  {u:"e1c1",s:"O-O-O",w:"He castles long. Opposite kings = pawn race."},{u:"a8c8",s:"Rc8",w:"Rook on the c-file. Attack his king, he attacks yours."}
+  lines:[
+  [M("e2e4","e4","He takes the centre. Sicilian time."),M("c7c5","c5","Fight for d4 from the side. The Sicilian."),
+   M("g1f3","Nf3","He prepares d4."),M("d7d6","d6","Support c5, open your bishop's path."),
+   M("d2d4","d4","He opens the centre."),M("c5d4","cxd4","Trade your c-pawn for his centre pawn. Good deal."),
+   M("f3d4","Nxd4","Knight centre — strong, but a target."),M("g8f6","Nf6","Attack e4. He must defend it."),
+   M("b1c3","Nc3","He defends e4 and develops."),M("g7g6","g6","The Dragon: bishop fianchetto coming."),
+   M("c1e3","Be3","He builds toward the Yugoslav Attack."),M("f8g7","Bg7","Your dragon bishop. It breathes down the diagonal."),
+   M("f2f3","f3","He guards e4 and prepares g4 pawn storm."),M("e8g8","O-O","King safe. Now the race begins."),
+   M("d1d2","Qd2","He lines up Bh6 to trade your dragon."),M("b8c6","Nc6","Pressure d4, develop with tempo."),
+   M("f1c4","Bc4","Bishop eyes f7 — watch that square."),M("c8d7","Bd7","Connect rooks, aim at his queenside king."),
+   M("e1c1","O-O-O","He castles long. Opposite kings = pawn race."),M("a8c8","Rc8","Rook on the c-file. Attack his king, he attacks yours.")],
+  /* variation: Classical */
+  [M("e2e4","e4","He takes the centre. Sicilian time."),M("c7c5","c5","Fight for d4 from the side. The Sicilian."),
+   M("g1f3","Nf3","He prepares d4."),M("d7d6","d6","Support c5, open your bishop's path."),
+   M("d2d4","d4","He opens the centre."),M("c5d4","cxd4","Trade your c-pawn for his centre pawn. Good deal."),
+   M("f3d4","Nxd4","Knight centre — strong, but a target."),M("g8f6","Nf6","Attack e4. He must defend it."),
+   M("b1c3","Nc3","He defends e4 and develops."),M("g7g6","g6","The Dragon: bishop fianchetto coming."),
+   M("f1e2","Be2","Classical — quiet bishop, no pawn storm yet."),M("f8g7","Bg7","Dragon bishop out."),
+   M("e1g1","O-O","He castles short. Same-side kings, calmer game."),M("e8g8","O-O","Castle too."),
+   M("c1e3","Be3","Bishop joins, eyes a7."),M("b8c6","Nc6","Pressure d4."),
+   M("d4b3","Nb3","Knight retreats from the pressure."),M("c8e6","Be6","Bishop eyes c4 and a2. Active square."),
+   M("f2f4","f4","He grabs kingside space."),M("c6a5","Na5","Knight chases his b3 knight and eyes c4."),
+   M("g2g4","g4","Pawn storm anyway. Watch your king."),M("a8c8","Rc8","Rook to the c-file, counterplay first."),
+   M("f4f5","f5","He pushes — tension on e6/g6. Stay calm, trade when it helps.")],
+  /* variation: Levenfish f4 */
+  [M("e2e4","e4","He takes the centre. Sicilian time."),M("c7c5","c5","Fight for d4 from the side. The Sicilian."),
+   M("g1f3","Nf3","He prepares d4."),M("d7d6","d6","Support c5, open your bishop's path."),
+   M("d2d4","d4","He opens the centre."),M("c5d4","cxd4","Trade your c-pawn for his centre pawn. Good deal."),
+   M("f3d4","Nxd4","Knight centre — strong, but a target."),M("g8f6","Nf6","Attack e4. He must defend it."),
+   M("b1c3","Nc3","He defends e4 and develops."),M("g7g6","g6","The Dragon: bishop fianchetto coming."),
+   M("f2f4","f4","Levenfish! Aggressive — threatens e5 next."),M("b8c6","Nc6","Hit d4 before he pushes. Development with tempo."),
+   M("d4c6","Nxc6","He trades knights."),M("b7c6","bxc6","Recapture toward centre — your pawns get strong."),
+   M("e4e5","e5","He pushes anyway, attacking f6 and d6."),M("f6d7","Nd7","Knight retreats but attacks e5. No panic."),
+   M("c1e3","Be3","Bishop out."),M("f8g7","Bg7","Dragon bishop — now it eyes his centre."),
+   M("d1d2","Qd2","He prepares long castle."),M("e8g8","O-O","Castle. King safe."),
+   M("e1c1","O-O-O","Opposite kings again."),M("d7b6","Nb6","Knight reroutes to c4/a4, attacking his king side."),
+   M("h2h4","h4","Storm starts. Your counterplay: c4, Qa5, Rb8 ideas.")]
  ]}
 ];
+/* traps: setup = plies auto-played to reach the moment; line = playable from there.
+   kind "set" = he springs it, "avoid" = he must not fall for it. */
+const TRAPS={
+ london:[
+  {name:"🪤 Trap the corner rook",kind:"set",
+   intro:"He mirrored your bishop (Bf5) and traded queens. His a8 rook is asleep — b4-b5 rips the corner open.",
+   setup:["d2d4","d7d5","c1f4","c8f5","e2e3","e7e6","c2c4","c7c6","b1c3","g8f6","d1b3","d8b6","c4c5","b6b3","a2b3","b8d7"],
+   line:[M("b3b4","b4","Push! Threaten b5 to crack his queenside."),
+         M("a7a6","a6","He tries to stop b5."),
+         M("b4b5","b5","Push anyway — something must give."),
+         M("a6b5","axb5","He takes, opening the a-file for your rook."),
+         M("f1b5","Bxb5","Bishop takes, pinning his c6 pawn to the king."),
+         M("c6b5","cxb5","He takes the bishop — now the corner is naked."),
+         M("a1a8","Rxa8+","Rook takes rook with check. Exchange up, winning endgame."),
+         M("e8e7","Ke7","King walks out. Trade pieces and convert.")]},
+  {name:"🚫 Don't grab c5",kind:"avoid",
+   intro:"He offered the c5 pawn. Grabbing it (dxc5, b4, a5!, Qf6) loses your rook. Decline like a London player.",
+   setup:["d2d4","d7d5","c1f4","c7c5"],
+   line:[M("e2e3","e3","Decline. Pyramid first, pawns later."),
+         M("b8c6","Nc6","Pressure on d4."),
+         M("c2c3","c3","Hold d4. Trap avoided, position solid."),
+         M("g8f6","Nf6","Normal development."),
+         M("b1d2","Nd2","Knight out."),
+         M("e7e6","e6","He frees his bishop."),
+         M("g1f3","Ngf3","Same London setup. He got nothing.")]}
+ ],
+ caro:[
+  {name:"🪤 Fantasy variation queen race",kind:"set",
+   intro:"He played f3 (Fantasy variation) dreaming of a big centre. Smash it open and race your pawn to a queen.",
+   setup:["e2e4","c7c6","d2d4","d7d5","f2f3"],
+   line:[M("d5e4","dxe4","Take the centre pawn. Make him recapture with the f-pawn."),
+         M("f3e4","fxe4","His king diagonal is now weak."),
+         M("e7e5","e5!","Strike back immediately — open lines against his king."),
+         M("g1f3","Nf3","He develops, hoping."),
+         M("e5d4","exd4","Take again. Your pawn marches."),
+         M("f1c4","Bc4","He aims at f7, dreaming of a trap."),
+         M("f8b4","Bb4+","Check! He must block with c3."),
+         M("c2c3","c3","Forced block."),
+         M("d4c3","dxc3","Pawn takes, one step from glory."),
+         M("c4f7","Bxf7+","His trap attempt — bishop sac on f7."),
+         M("e8f7","Kxf7","Take it. His queen grab comes next, and it loses."),
+         M("d1d8","Qxd8","He takes your queen, thinking he won."),
+         M("c3b2","cxb2","Pawn to the seventh, attacking the rook."),
+         M("e1e2","Ke2","King runs."),
+         M("b2a1q","bxa1=Q","New queen! You are crushing. That's the trap.") ]},
+  {name:"🚫 The smothered mate",kind:"avoid",
+   intro:"You played Nd7 instead of Bf5 and he played Qe2 — pinning your e-pawn. Ngf6?? allows Nd6#. Find the save.",
+   setup:["e2e4","c7c6","d2d4","d7d5","b1c3","d5e4","c3e4","b8d7","d1e2"],
+   line:[M("e7e6","e6!","Pawn steps up along the pin. Nd6+ is no longer mate."),
+         M("g1f3","Nf3","He develops — trap defused."),
+         M("g8f6","Ngf6","Now the knight can come out safely."),
+         M("e4g3","Ng3","He reroutes."),
+         M("f8d6","Bd6","Bishop out, solid wall. Lesson: Bf5 first avoids all this.")]}
+ ],
+ dragon:[
+  {name:"🪤 The Dragon exchange sac",kind:"set",
+   intro:"Classic Dragon: give up the rook on c3, rip open his king, queen joins with check threats.",
+   setup:["e2e4","c7c5","g1f3","d7d6","d2d4","c5d4","f3d4","g8f6","b1c3","g7g6","c1e3","f8g7","f2f3","e8g8","d1d2","b8c6","f1c4","c8d7","e1c1","a8c8","c4b3","c6e5","h2h4","h7h5","e3g5","c8c5","g2g4","h5g4","h4h5","f6h5","g5h6","g7h6","d2h6"],
+   line:[M("c5c3","Rxc3!","Exchange sac! Rook for knight, his king cover explodes."),
+         M("b2c3","bxc3","He must take — pawn shield gone."),
+         M("d8a5","Qa5","Queen joins, hitting a2 and c3. His king is naked."),
+         M("c1b1","Kb1","King runs to the corner."),
+         M("e5c4","Nc4","Knight in, attacking queen and a3. Relentless attack — this is why the Dragon is feared.")]},
+  {name:"🚫 The f7 trap",kind:"avoid",
+   intro:"He played Bc4 and e5. Pushing d5?? walks into Nxd5, Bxd5, Bxf7+ and Qxd8 — you lose your queen. Defend calmly.",
+   setup:["e2e4","c7c5","g1f3","d7d6","d2d4","c5d4","f3d4","g8f6","b1c3","g7g6","f1c4","f8g7","e1g1","e8g8","c4b3","b8c6","d4c6","b7c6","e4e5","f6e8","c1f4"],
+   line:[M("d8c7","Qc7","Queen guards e5 and d6. No d5 break yet."),
+         M("d1d2","Qd2","He develops, waiting."),
+         M("c8f5","Bf5","Bishop out, hitting c2."),
+         M("f1d1","Rfd1","Rook to the centre file."),
+         M("a8d8","Rd8","Match him. Solid Dragon — break with d5 only when f7 is safe.")]}
+ ]
+};
 const NAMES={k:"King",q:"Queen",r:"Rook",b:"Bishop",n:"Knight",p:"Pawn"};
 const VAL={p:1,n:3,b:3,r:5,q:9,k:0};
-
 /* ---------- piece shapes (drawn, white = white fill) ---------- */
 function pieceSVG(t,color){
   const f=color==="w"?"#fafafa":"#1a1a1a", o=color==="w"?"#1a1a1a":"#e8e8e8", d=color==="w"?"#1a1a1a":"#e8e8e8";
@@ -199,90 +368,292 @@ function pieceSVG(t,color){
   return '<svg class="piece" viewBox="0 0 100 100" aria-hidden="true">'+body+base+'</svg>';
 }
 
-/* ---------- board logic ---------- */
+/* ---------- engine: legal moves, alpha-beta, PST eval. pos={b,turn,castle,ep} ---------- */
 const FILES="abcdefgh";
 const sqXY=s=>[FILES.indexOf(s[0]),8-(+s[1])];
 const xySq=(x,y)=>FILES[x]+(8-y);
+const opp=c=>c==="w"?"b":"w";
 function startBoard(){
   const back=["r","n","b","q","k","b","n","r"], b=[];
-  for(let y=0;y<8;y++){b.push(new Array(8).fill(null));}
+  for(let y=0;y<8;y++)b.push(new Array(8).fill(null));
   for(let x=0;x<8;x++){
     b[0][x]={t:back[x],c:"b"}; b[1][x]={t:"p",c:"b"};
     b[6][x]={t:"p",c:"w"};    b[7][x]={t:back[x],c:"w"};
   }
   return b;
 }
-function applyUCI(b,u){
-  const [fx,fy]=sqXY(u.slice(0,2)),[tx,ty]=sqXY(u.slice(2,4));
-  const pc=b[fy][fx], cap=b[ty][tx];
-  b[ty][tx]=pc; b[fy][fx]=null;
-  if(pc&&pc.t==="k"&&Math.abs(tx-fx)===2){
-    if(tx===6){b[ty][5]=b[ty][7];b[ty][7]=null;}
-    if(tx===2){b[ty][3]=b[ty][0];b[ty][0]=null;}
-  }
-  return cap;
+function startPos(){return{b:startBoard(),turn:"w",castle:{K:1,Q:1,k:1,q:1},ep:null};}
+function clonePos(p){return{b:p.b.map(r=>r.slice()),turn:p.turn,castle:{...p.castle},ep:p.ep?p.ep.slice():null};}
+const inside=(x,y)=>x>=0&&x<8&&y>=0&&y<8;
+function isAttacked(b,x,y,by){
+  const dir=by==="w"?1:-1; /* attacker pawns sit one row behind their march */
+  for(const dx of[-1,1]){const px=x+dx,py=y+dir;
+    if(inside(px,py)&&b[py][px]&&b[py][px].t==="p"&&b[py][px].c===by)return true;}
+  for(const[dx,dy]of[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]]){
+    const px=x+dx,py=y+dy;
+    if(inside(px,py)&&b[py][px]&&b[py][px].t==="n"&&b[py][px].c===by)return true;}
+  for(let dx=-1;dx<2;dx++)for(let dy=-1;dy<2;dy++){if(!dx&&!dy)continue;
+    const px=x+dx,py=y+dy;
+    if(inside(px,py)&&b[py][px]&&b[py][px].t==="k"&&b[py][px].c===by)return true;}
+  const rays=[[[1,0],[-1,0],[0,1],[0,-1],"rq"],[[1,1],[1,-1],[-1,1],[-1,-1],"bq"]];
+  for(const set of rays){const types=set[4];
+    for(let i=0;i<4;i++){let px=x+set[i][0],py=y+set[i][1];
+      while(inside(px,py)){const pc=b[py][px];
+        if(pc){if(pc.c===by&&types.includes(pc.t))return true;break;}
+        px+=set[i][0];py+=set[i][1];}}}
+  return false;
 }
-function pseudoMoves(b,x,y){
-  const pc=b[y][x]; if(!pc)return[];
-  const out=[],dir=pc.c==="w"?-1:1,startRow=pc.c==="w"?6:1;
-  const inside=(a,c)=>a>=0&&a<8&&c>=0&&c<8;
-  const step=(dx,dy)=>{const a=x+dx,c=y+dy;if(!inside(a,c))return false;
-    if(!b[c][a]){out.push([a,c]);return true;}
-    if(b[c][a].c!==pc.c&&b[c][a].t!=="k")out.push([a,c]);return false;};
-  if(pc.t==="p"){
-    if(inside(x,y+dir)&&!b[y+dir][x]){out.push([x,y+dir]);
-      if(y===startRow&&!b[y+2*dir][x])out.push([x,y+2*dir]);}
-    [-1,1].forEach(dx=>{const a=x+dx,c=y+dir;
-      if(inside(a,c)&&b[c][a]&&b[c][a].c!==pc.c)out.push([a,c]);});
-  }else if(pc.t==="n"){[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]].forEach(d=>step(d[0],d[1]));}
-  else if(pc.t==="k"){for(let dx=-1;dx<2;dx++)for(let dy=-1;dy<2;dy++)if(dx||dy)step(dx,dy);}
-  else{
-    const dirs=pc.t==="b"?[[1,1],[1,-1],[-1,1],[-1,-1]]
-      :pc.t==="r"?[[1,0],[-1,0],[0,1],[0,-1]]
-      :[[1,1],[1,-1],[-1,1],[-1,-1],[1,0],[-1,0],[0,1],[0,-1]];
-    dirs.forEach(d=>{let a=x+d[0],c=y+d[1];
-      while(inside(a,c)){if(!b[c][a])out.push([a,c]);
-        else{if(b[c][a].c!==pc.c&&b[c][a].t!=="k")out.push([a,c]);break;}
-        a+=d[0];c+=d[1];}});
+function kingSq(b,c){for(let y=0;y<8;y++)for(let x=0;x<8;x++)
+  if(b[y][x]&&b[y][x].t==="k"&&b[y][x].c===c)return[x,y];return[-1,-1];}
+function inCheckPos(p,c){const[x,y]=kingSq(p.b,c);return isAttacked(p.b,x,y,opp(c));}
+function pseudoGen(p,onlyCaptures){
+  const b=p.b,c=p.turn,out=[];
+  const push=(fx,fy,tx,ty,extra)=>out.push(Object.assign({fx,fy,tx,ty},extra||{}));
+  for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+    const pc=b[y][x]; if(!pc||pc.c!==c)continue;
+    if(pc.t==="p"){
+      const dir=c==="w"?-1:1,startRow=c==="w"?6:1,promoRow=c==="w"?0:7;
+      const addPawn=(tx,ty,extra)=>{
+        if(ty===promoRow)for(const pr of["q","n","r","b"])push(x,y,tx,ty,Object.assign({promo:pr},extra||{}));
+        else push(x,y,tx,ty,extra);};
+      if(!onlyCaptures&&inside(x,y+dir)&&!b[y+dir][x]){
+        addPawn(x,y+dir);
+        if(y===startRow&&!b[y+2*dir][x])push(x,y,x,y+2*dir,{dbl:1});
+      }
+      for(const dx of[-1,1]){const tx=x+dx,ty=y+dir; if(!inside(tx,ty))continue;
+        if(b[ty][tx]&&b[ty][tx].c!==c)addPawn(tx,ty);
+        else if(p.ep&&p.ep[0]===tx&&p.ep[1]===ty)push(x,y,tx,ty,{ep:1});
+        else if(onlyCaptures&&ty===promoRow&&!b[ty][tx])addPawn(tx,ty);
+      }
+    }else if(pc.t==="n"||pc.t==="k"){
+      const ds=pc.t==="n"?[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]]
+        :[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+      for(const[dx,dy]of ds){const tx=x+dx,ty=y+dy; if(!inside(tx,ty))continue;
+        const t=b[ty][tx];
+        if(t&&t.c===c)continue;
+        if(onlyCaptures&&!t)continue;
+        push(x,y,tx,ty);}
+      if(pc.t==="k"&&!onlyCaptures){
+        const home=c==="w"?7:0, enemy=opp(c);
+        if(y===home&&x===4&&!isAttacked(b,4,home,enemy)){
+          const K=c==="w"?"K":"k",Q=c==="w"?"Q":"q";
+          if(p.castle[K]&&!b[home][5]&&!b[home][6]&&b[home][7]&&b[home][7].t==="r"&&b[home][7].c===c
+             &&!isAttacked(b,5,home,enemy)&&!isAttacked(b,6,home,enemy))
+            push(4,home,6,home,{castle:"K"});
+          if(p.castle[Q]&&!b[home][3]&&!b[home][2]&&!b[home][1]&&b[home][0]&&b[home][0].t==="r"&&b[home][0].c===c
+             &&!isAttacked(b,3,home,enemy)&&!isAttacked(b,2,home,enemy))
+            push(4,home,2,home,{castle:"Q"});
+        }
+      }
+    }else{
+      const dirs=pc.t==="b"?[[1,1],[1,-1],[-1,1],[-1,-1]]
+        :pc.t==="r"?[[1,0],[-1,0],[0,1],[0,-1]]
+        :[[1,1],[1,-1],[-1,1],[-1,-1],[1,0],[-1,0],[0,1],[0,-1]];
+      for(const[dx,dy]of dirs){let tx=x+dx,ty=y+dy;
+        while(inside(tx,ty)){const t=b[ty][tx];
+          if(!t){if(!onlyCaptures)push(x,y,tx,ty);}
+          else{if(t.c!==c)push(x,y,tx,ty);break;}
+          tx+=dx;ty+=dy;}}
+    }
   }
   return out;
 }
-function attacks(b,x,y){ /* squares this piece controls, incl. defended own pieces */
+function applyMove(p,m){
+  const q=clonePos(p),b=q.b,pc=b[m.fy][m.fx];
+  const cap=m.ep?b[m.fy][m.tx]:b[m.ty][m.tx];
+  if(m.ep)b[m.fy][m.tx]=null;
+  b[m.ty][m.tx]=m.promo?{t:m.promo,c:pc.c}:pc;
+  b[m.fy][m.fx]=null;
+  if(m.castle){
+    if(m.tx===6){b[m.ty][5]=b[m.ty][7];b[m.ty][7]=null;}
+    else{b[m.ty][3]=b[m.ty][0];b[m.ty][0]=null;}
+  }
+  if(pc.t==="k"){if(pc.c==="w"){q.castle.K=0;q.castle.Q=0;}else{q.castle.k=0;q.castle.q=0;}}
+  const rookHome={"0,7":"Q","7,7":"K","0,0":"q","7,0":"k"};
+  if(rookHome[m.fx+","+m.fy])q.castle[rookHome[m.fx+","+m.fy]]=0;
+  if(rookHome[m.tx+","+m.ty])q.castle[rookHome[m.tx+","+m.ty]]=0;
+  q.ep=m.dbl?[m.fx,(m.fy+m.ty)/2]:null;
+  q.turn=opp(p.turn);
+  m._cap=cap?cap.t:null;
+  return q;
+}
+function legalMoves(p,onlyCaptures){
+  return pseudoGen(p,onlyCaptures).filter(m=>{
+    const q=applyMove(p,m);
+    return !inCheckPos(q,p.turn);
+  });
+}
+function moveUCI(m){return xySq(m.fx,m.fy)+xySq(m.tx,m.ty)+(m.promo||"");}
+function findMove(p,uci){
+  return legalMoves(p).find(m=>moveUCI(m)===uci||moveUCI(m)===uci+"q")||null;
+}
+function applyUCIpos(p,uci){
+  const m=findMove(p,uci);
+  if(!m)throw new Error("Illegal move "+uci);
+  return applyMove(p,m);
+}
+function toSAN(p,m){
+  if(m.castle)return (m.castle==="K"?"O-O":"O-O-O")+sanSuffix(p,m);
+  const pc=p.b[m.fy][m.fx], cap=p.b[m.ty][m.tx]||m.ep;
+  let s="";
+  if(pc.t==="p"){
+    s=cap?FILES[m.fx]+"x"+xySq(m.tx,m.ty):xySq(m.tx,m.ty);
+    if(m.promo)s+="="+m.promo.toUpperCase();
+  }else{
+    s=pc.t.toUpperCase();
+    const others=legalMoves(p).filter(o=>o.tx===m.tx&&o.ty===m.ty
+      &&!(o.fx===m.fx&&o.fy===m.fy)&&p.b[o.fy][o.fx]&&p.b[o.fy][o.fx].t===pc.t);
+    if(others.length){
+      if(!others.some(o=>o.fx===m.fx))s+=FILES[m.fx];
+      else if(!others.some(o=>o.fy===m.fy))s+=(8-m.fy);
+      else s+=xySq(m.fx,m.fy);
+    }
+    s+=(cap?"x":"")+xySq(m.tx,m.ty);
+  }
+  return s+sanSuffix(p,m);
+}
+function sanSuffix(p,m){
+  const q=applyMove(p,m);
+  if(!inCheckPos(q,q.turn))return"";
+  return legalMoves(q).length?"+" :"#";
+}
+/* eval: centipawns from White's view */
+const CP={p:100,n:320,b:330,r:500,q:900,k:0};
+const PST={
+ p:[0,0,0,0,0,0,0,0,50,50,50,50,50,50,50,50,10,10,20,30,30,20,10,10,5,5,10,25,25,10,5,5,0,0,0,20,20,0,0,0,5,-5,-10,0,0,-10,-5,5,5,10,10,-20,-20,10,10,5,0,0,0,0,0,0,0,0],
+ n:[-50,-40,-30,-30,-30,-30,-40,-50,-40,-20,0,0,0,0,-20,-40,-30,0,10,15,15,10,0,-30,-30,5,15,20,20,15,5,-30,-30,0,15,20,20,15,0,-30,-30,5,10,15,15,10,5,-30,-40,-20,0,5,5,0,-20,-40,-50,-40,-30,-30,-30,-30,-40,-50],
+ b:[-20,-10,-10,-10,-10,-10,-10,-20,-10,0,0,0,0,0,0,-10,-10,0,5,10,10,5,0,-10,-10,5,5,10,10,5,5,-10,-10,0,10,10,10,10,0,-10,-10,10,10,10,10,10,10,-10,-10,5,0,0,0,0,5,-10,-20,-10,-10,-10,-10,-10,-10,-20],
+ r:[0,0,0,0,0,0,0,0,5,10,10,10,10,10,10,5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,0,0,0,5,5,0,0,0],
+ q:[-20,-10,-10,-5,-5,-10,-10,-20,-10,0,0,0,0,0,0,-10,-10,0,5,5,5,5,0,-10,-5,0,5,5,5,5,0,-5,0,0,5,5,5,5,0,-5,-10,5,5,5,5,5,0,-10,-10,0,5,0,0,0,0,-10,-20,-10,-10,-5,-5,-10,-10,-20],
+ k:[-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-20,-30,-30,-40,-40,-30,-30,-20,-10,-20,-20,-20,-20,-20,-20,-10,20,20,0,0,0,0,20,20,20,30,10,0,0,10,30,20]
+};
+function evaluate(p){
+  let s=0;
+  for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+    const pc=p.b[y][x]; if(!pc)continue;
+    const idx=pc.c==="w"?y*8+x:(7-y)*8+x;
+    const v=CP[pc.t]+PST[pc.t][idx];
+    s+=pc.c==="w"?v:-v;
+  }
+  return s;
+}
+const MATE=100000;
+function orderMoves(p,moves){
+  for(const m of moves){
+    const victim=p.b[m.ty][m.tx];
+    m._score=(victim?10*CP[victim.t]-CP[p.b[m.fy][m.fx].t]/10:0)+(m.promo?900:0);
+  }
+  moves.sort((a,b)=>b._score-a._score);
+  return moves;
+}
+function quiesce(p,alpha,beta,ply){
+  const stand=(p.turn==="w"?1:-1)*evaluate(p);
+  if(stand>=beta)return beta;
+  if(stand>alpha)alpha=stand;
+  if(ply>6)return alpha;
+  const caps=orderMoves(p,legalMoves(p,true));
+  for(const m of caps){
+    const sc=-quiesce(applyMove(p,m),-beta,-alpha,ply+1);
+    if(sc>=beta)return beta;
+    if(sc>alpha)alpha=sc;
+  }
+  return alpha;
+}
+function search(p,depth,alpha,beta,ply){
+  if(depth===0)return quiesce(p,alpha,beta,ply);
+  const moves=orderMoves(p,legalMoves(p));
+  if(!moves.length)return inCheckPos(p,p.turn)?-MATE+ply:0;
+  for(const m of moves){
+    const sc=-search(applyMove(p,m),depth-1,-beta,-alpha,ply+1);
+    if(sc>=beta)return beta;
+    if(sc>alpha)alpha=sc;
+  }
+  return alpha;
+}
+/* returns {move, score} score from side-to-move view; randomness 0..1 widens pick window */
+function engineBest(p,depth,randomness){
+  const moves=orderMoves(p,legalMoves(p));
+  if(!moves.length)return{move:null,score:inCheckPos(p,p.turn)?-MATE:0};
+  const scored=moves.map(m=>({move:m,
+    score:-search(applyMove(p,m),depth-1,-Infinity,Infinity,1)}));
+  scored.sort((a,b)=>b.score-a.score);
+  const best=scored[0];
+  if(randomness>0){
+    const window=40+randomness*260;
+    const pool=scored.filter(s=>s.score>=best.score-window);
+    return pool[Math.floor(Math.random()*pool.length)];
+  }
+  return best;
+}
+function evalAfter(p,m,depth){
+  return -search(applyMove(p,m),(depth||3)-1,-Infinity,Infinity,1);
+}
+function perft(p,depth){
+  if(depth===0)return 1;
+  let n=0;
+  for(const m of legalMoves(p))n+=perft(applyMove(p,m),depth-1);
+  return n;
+}
+/* squares a piece controls (for pop-up dots) */
+function attacks(b,x,y){
   const pc=b[y][x]; if(!pc)return[];
   const out=[],dir=pc.c==="w"?-1:1;
-  const inside=(a,c)=>a>=0&&a<8&&c>=0&&c<8;
-  if(pc.t==="p"){[-1,1].forEach(dx=>{if(inside(x+dx,y+dir))out.push([x+dx,y+dir]);});return out;}
+  if(pc.t==="p"){for(const dx of[-1,1])if(inside(x+dx,y+dir))out.push([x+dx,y+dir]);return out;}
   if(pc.t==="n"||pc.t==="k"){
     const ds=pc.t==="n"?[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]]
       :[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
-    ds.forEach(d=>{if(inside(x+d[0],y+d[1]))out.push([x+d[0],y+d[1]]);});
+    for(const[dx,dy]of ds)if(inside(x+dx,y+dy))out.push([x+dx,y+dy]);
     return out;
   }
   const dirs=pc.t==="b"?[[1,1],[1,-1],[-1,1],[-1,-1]]
     :pc.t==="r"?[[1,0],[-1,0],[0,1],[0,-1]]
     :[[1,1],[1,-1],[-1,1],[-1,-1],[1,0],[-1,0],[0,1],[0,-1]];
-  dirs.forEach(d=>{let a=x+d[0],c=y+d[1];
-    while(inside(a,c)){out.push([a,c]);if(b[c][a])break;a+=d[0];c+=d[1];}});
+  for(const[dx,dy]of dirs){let a=x+dx,c=y+dy;
+    while(inside(a,c)){out.push([a,c]);if(b[c][a])break;a+=dx;c+=dy;}}
   return out;
 }
 
 /* ---------- state ---------- */
-let cur=OPENINGS[0], mode="guided", board, ply, sel, mistakes, hints, busy, done, lastMove, badSq;
-let ctl=[], drillQueue=[], drillPos=0;
-let furthest=0, popPly=null, pendingOpp=false, oppTimer=null, finishCounted=false;
+let cur=OPENINGS[0], mode="guided";
+let pos=startPos(), sel=null, mistakes=0, hints=0, busy=false, done=false;
+let lastMove=null, badSq=null, ctl=[], arrowOverride=null, hintArrow=null;
+let hist=[], baseUcis=[], node=null, furthest=0, popPly=null, finishCounted=false;
+let drillQueue=[], drillPos=0, trapIdx=0, timer=null;
+let whatIf=false;
+let bot={strength:"medium",hist:[],over:false,start:null,pending:null};
+let think={stage:0,score:0,book:null,hinted:false};
 const $=id=>document.getElementById(id);
 const store={
   get(){try{return JSON.parse(localStorage.getItem("chess-openings-progress")||"{}");}catch(e){return{};}},
   set(v){try{localStorage.setItem("chess-openings-progress",JSON.stringify(v));}catch(e){}}
 };
-const myTurn=()=>ply<cur.moves.length && ((ply%2===0?"w":"b")===cur.color);
+function migrateWeak(){
+  const p=store.get(); let changed=false;
+  for(const o of OPENINGS){
+    const pr=p[o.id]; if(!pr||!pr.weak)continue;
+    for(const k of Object.keys(pr.weak)){
+      if(/^\d+$/.test(k)){
+        const ply=+k, line=o.lines[0];
+        if(line[ply]){
+          const key=line.slice(0,ply).map(m=>m.u).join(" ")+">"+line[ply].u;
+          pr.weak[key]={n:(pr.weak[key]&&pr.weak[key].n||0)+pr.weak[k],why:line[ply].w,san:line[ply].s};
+        }
+        delete pr.weak[k]; changed=true;
+      }
+    }
+  }
+  if(changed)store.set(p);
+}
 const weakOf=o=>{const pr=store.get()[o.id]||{};return pr.weak||{};};
-const weakCount=o=>Object.values(weakOf(o)).reduce((a,n)=>a+n,0);
-function recordWeak(delta){
+const weakCount=o=>Object.values(weakOf(o)).reduce((a,v)=>a+(typeof v==="number"?v:v.n||0),0);
+function weakKey(prefixUcis,uci){return prefixUcis.join(" ")+">"+uci;}
+function recordWeak(key,delta,why,san){
   const p=store.get(), pr=p[cur.id]||{guided:0,tests:0,stars:0};
   pr.weak=pr.weak||{};
-  pr.weak[ply]=Math.max(0,(pr.weak[ply]||0)+delta);
-  if(!pr.weak[ply])delete pr.weak[ply];
+  const curW=pr.weak[key]||{n:0,why:why||"",san:san||""};
+  curW.n=Math.max(0,curW.n+delta);
+  if(why)curW.why=why; if(san)curW.san=san;
+  if(curW.n)pr.weak[key]=curW; else delete pr.weak[key];
   p[cur.id]=pr; store.set(p);
 }
 const todayStr=()=>{const d=new Date();return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();};
@@ -296,9 +667,8 @@ function touchStreak(isTest){
 }
 function renderStreak(){
   const m=store.get()._meta||{};
-  const goal=m.testDate===todayStr();
   $("streak").textContent=(m.streak?"🔥 "+m.streak+" day"+(m.streak>1?"s":"")+" · ":"")
-    +"Today: 1 test "+(goal?"✓ done":"○");
+    +"Today: 1 test "+(m.testDate===todayStr()?"✓ done":"○");
 }
 
 /* ---------- SFX: synthesized, no audio files ---------- */
@@ -309,7 +679,7 @@ function audio(){
   if(AC.state==="suspended")AC.resume();
   return AC;
 }
-document.addEventListener("pointerdown",()=>{if(soundOn)audio();});
+if(typeof document!=="undefined")document.addEventListener("pointerdown",()=>{if(soundOn)audio();});
 function tone(f,dur,type,gain,delay,slide){
   const ac=audio(); if(!ac)return;
   const t=ac.currentTime+(delay||0), o=ac.createOscillator(), g=ac.createGain();
@@ -347,21 +717,34 @@ function sfx(name){
     else if(name==="click")noiseHit(.035,1400,.25,0,"bandpass");
   }catch(e){}
 }
-function moveSfx(cap,castle,givesCheck){
-  sfx(castle?"castle":(cap?"capture":"move"));
-  if(givesCheck)setTimeout(()=>sfx("check"),140);
+function moveSfx(m,cap,afterPos){
+  sfx(m.castle?"castle":(cap?"capture":"move"));
+  if(inCheckPos(afterPos,afterPos.turn))setTimeout(()=>sfx("check"),140);
 }
-function inCheck(color){
-  let kx=-1,ky=-1;
-  for(let y=0;y<8;y++)for(let x=0;x<8;x++)
-    if(board[y][x]&&board[y][x].t==="k"&&board[y][x].c===color){kx=x;ky=y;}
-  if(kx<0)return false;
-  for(let y=0;y<8;y++)for(let x=0;x<8;x++){
-    const pc=board[y][x];
-    if(pc&&pc.c!==color&&attacks(board,x,y).some(m=>m[0]===kx&&m[1]===ky))return true;
-  }
-  return false;
+
+/* ---------- lesson tree (variations merge by shared prefix) ---------- */
+function buildTree(opening){
+  const root={children:[]};
+  opening.lines.forEach((line,li)=>{
+    let n=root;
+    for(const mv of line){
+      let child=n.children.find(c=>c.u===mv.u);
+      if(!child){child={u:mv.u,s:mv.s,w:mv.w,children:[],main:li===0};n.children.push(child);}
+      n=child;
+    }
+  });
+  return root;
 }
+OPENINGS.forEach(o=>o.tree=buildTree(o));
+function chainTree(line){
+  const root={children:[]}; let n=root;
+  for(const mv of line){const c={u:mv.u,s:mv.s,w:mv.w,children:[],main:true};n.children.push(c);n=c;}
+  return root;
+}
+const isLesson=()=>mode==="guided"||mode==="test"||mode==="traps"||mode==="drill";
+const myTurnLesson=()=>node&&node.children.length&&pos.turn===cur.color;
+
+/* ---------- rendering ---------- */
 function renderCards(){
   const p=store.get();
   $("cards").innerHTML=OPENINGS.map(o=>{
@@ -373,20 +756,43 @@ function renderCards(){
       +'<div class="weak">'+(wk?"🎯 "+wk+" weak":"")+'</div></button>';
   }).join("");
   document.querySelectorAll(".card").forEach(el=>el.onclick=()=>{
-    cur=OPENINGS.find(o=>o.id===el.dataset.id); restart();
+    cur=OPENINGS.find(o=>o.id===el.dataset.id); trapIdx=0; restart();
   });
   const wk=weakCount(cur);
   $("modeDrill").textContent="🎯 Weak"+(wk?" ("+wk+")":"");
 }
+function renderChips(){
+  const el=$("chips");
+  if(mode==="traps"){
+    el.className="chips show";
+    el.innerHTML=TRAPS[cur.id].map((t,i)=>
+      '<button data-i="'+i+'" class="'+(i===trapIdx?"on":"")+'">'+t.name+'</button>').join("");
+    el.querySelectorAll("button").forEach(b=>b.onclick=()=>{trapIdx=+b.dataset.i;restart();});
+  }else if(mode==="bot"){
+    el.className="chips show";
+    el.innerHTML=[["easy","😌 Easy"],["medium","😐 Medium"],["strong","😤 Strong"]]
+      .map(([v,l])=>'<button data-v="'+v+'" class="'+(bot.strength===v?"on":"")+'">'+l+'</button>').join("")
+      +'<button data-v="resign">🏳 Resign</button>';
+    el.querySelectorAll("button").forEach(b=>b.onclick=()=>{
+      if(b.dataset.v==="resign")resignBot();
+      else{bot.strength=b.dataset.v;renderChips();renderBars();}
+    });
+  }else if(mode==="think"){
+    el.className="chips show";
+    el.innerHTML='<button id="chipNewThink">🔀 New position</button>';
+    $("chipNewThink").onclick=()=>startThink();
+  }else{el.className="chips";el.innerHTML="";}
+}
 function capturedBy(color){
   const start={p:8,n:2,b:2,r:2,q:1}, left={p:0,n:0,b:0,r:0,q:0};
-  board.flat().forEach(pc=>{if(pc&&pc.c!==color&&left[pc.t]!==undefined)left[pc.t]++;});
+  pos.b.flat().forEach(pc=>{if(pc&&pc.c!==color&&left[pc.t]!==undefined)left[pc.t]++;});
   const out=[];
   ["q","r","b","n","p"].forEach(t=>{for(let i=0;i<start[t]-left[t];i++)out.push(t);});
   return out;
 }
 function renderBars(){
   const flip=cur.color==="b";
+  const oppLabel=mode==="bot"?"🤖 Bot · "+bot.strength:"Opponent";
   const mk=(color,label)=>{
     const caps=capturedBy(color);
     const mine=caps.reduce((a,t)=>a+VAL[t],0);
@@ -395,14 +801,17 @@ function renderBars(){
       +caps.map(t=>pieceSVG(t,color==="w"?"b":"w")).join("")+'</span>'
       +(mine>theirs?'<span class="edge">+'+(mine-theirs)+'</span>':"");
   };
-  $("barTop").innerHTML=mk(flip?"w":"b","Opponent");
+  $("barTop").innerHTML=mk(flip?"w":"b",oppLabel);
   $("barBot").innerHTML=mk(cur.color,"You · "+cur.name);
+}
+function legalTargets(x,y){
+  return legalMoves(pos).filter(m=>m.fx===x&&m.fy===y);
 }
 function renderBoard(){
   const flip=cur.color==="b", el=$("board"); el.innerHTML="";
-  const dots=sel?pseudoMoves(board,sel[0],sel[1]):[];
+  const dots=sel?legalTargets(sel[0],sel[1]):[];
   for(let r=0;r<8;r++)for(let f=0;f<8;f++){
-    const x=flip?7-f:f, y=flip?7-r:r, pc=board[y][x];
+    const x=flip?7-f:f, y=flip?7-r:r, pc=pos.b[y][x];
     const d=document.createElement("div");
     d.className="sq "+(((x+y)%2===0)?"l":"d");
     if(lastMove&&((lastMove[0]===x&&lastMove[1]===y)||(lastMove[2]===x&&lastMove[3]===y)))d.classList.add("last");
@@ -413,147 +822,227 @@ function renderBoard(){
     if(r===7)h+='<span class="coord file">'+FILES[x]+'</span>';
     if(pc)h+=pieceSVG(pc.t,pc.c);
     if(ctl.some(m=>m[0]===x&&m[1]===y))h+='<span class="ctl"></span>';
-    else if(dots.some(m=>m[0]===x&&m[1]===y))h+=pc?'<span class="ring"></span>':'<span class="dot"></span>';
+    else if(dots.some(m=>m.tx===x&&m.ty===y))h+=pc?'<span class="ring"></span>':'<span class="dot"></span>';
     d.innerHTML=h;
     d.onclick=()=>tap(x,y);
     el.appendChild(d);
   }
   renderArrow(); renderBars(); renderMoves(); renderNav();
 }
-function renderArrow(){
-  const a=$("arrow");
-  if(mode!=="guided"||done||!myTurn()||ctl.length||popPly!==null){a.innerHTML="";return;}
-  const u=cur.moves[ply].u, flip=cur.color==="b";
+function drawArrow(uci,color){
+  const flip=cur.color==="b";
   const P=s=>{const[x,y]=sqXY(s);return[flip?7-x:x,flip?7-y:y];};
-  const [fx,fy]=P(u.slice(0,2)),[tx,ty]=P(u.slice(2,4));
+  const[fx,fy]=P(uci.slice(0,2)),[tx,ty]=P(uci.slice(2,4));
   const x1=fx+.5,y1=fy+.5,x2=tx+.5,y2=ty+.5;
-  const ang=Math.atan2(y2-y1,x2-x1), hx=x2-Math.cos(ang)*.32, hy=y2-Math.sin(ang)*.32;
+  const ang=Math.atan2(y2-y1,x2-x1),hx=x2-Math.cos(ang)*.32,hy=y2-Math.sin(ang)*.32;
   const p1=[hx+Math.cos(ang+2.6)*.34,hy+Math.sin(ang+2.6)*.34];
   const p2=[hx+Math.cos(ang-2.6)*.34,hy+Math.sin(ang-2.6)*.34];
-  a.innerHTML='<line x1="'+x1+'" y1="'+y1+'" x2="'+hx+'" y2="'+hy+'" stroke="rgba(255,170,0,.9)" stroke-width=".16" stroke-linecap="round"/>'
-    +'<polygon points="'+x2+','+y2+' '+p1[0]+','+p1[1]+' '+p2[0]+','+p2[1]+'" fill="rgba(255,170,0,.95)"/>';
+  return '<line x1="'+x1+'" y1="'+y1+'" x2="'+hx+'" y2="'+hy+'" stroke="'+color+'" stroke-width=".16" stroke-linecap="round"/>'
+    +'<polygon points="'+x2+','+y2+' '+p1[0]+','+p1[1]+' '+p2[0]+','+p2[1]+'" fill="'+color+'"/>';
+}
+function renderArrow(){
+  const a=$("arrow"); let h="";
+  if(arrowOverride)h+=drawArrow(arrowOverride.uci,arrowOverride.color);
+  else if(hintArrow)h+=drawArrow(hintArrow,"rgba(129,182,76,.95)");
+  else if((mode==="guided"||mode==="traps")&&!done&&myTurnLesson()&&!ctl.length&&popPly===null&&!whatIf)
+    h+=drawArrow(node.children[0].u,"rgba(255,170,0,.9)");
+  a.innerHTML=h;
 }
 function renderMoves(){
-  $("moves").innerHTML=cur.moves.map((m,i)=>{
-    const mine=(i%2===0?"w":"b")===cur.color;
-    return '<span class="'+(mine?"mine":"")+(i===ply-1?" cur":"")+'">'
-      +(i%2===0?(i/2+1)+". ":"")+m.s+"</span>";
+  let sans=[];
+  if(mode==="bot")sans=bot.hist.map(h=>h.san);
+  else if(isLesson())sans=hist.map(n=>n.s);
+  $("moves").innerHTML=sans.map((s,i)=>{
+    const mine=((baseUcis.length+i)%2===0?"w":"b")===cur.color||mode==="bot"&&bot.hist[i]&&bot.hist[i].mine;
+    return '<span class="'+(mine?"mine":"")+(i===sans.length-1?" cur":"")+'">'
+      +(((baseUcis.length+i)%2===0)?(Math.floor((baseUcis.length+i)/2)+1)+". ":"")+s+"</span>";
   }).join("");
 }
 function prompt(big,why,cls){
   $("prompt").innerHTML='<div class="big '+(cls||"")+'">'+big+'</div>'
     +(why?'<div class="why">'+why+'</div>':"");
 }
-/* explanation pop-up: stays until Next. Back/Next review earlier moves
-   without touching progress — board is rebuilt from the move list. */
+function showPop(o){
+  const pop=$("pop");
+  pop.className="pop show"+(o.warn?" warn":"");
+  pop.innerHTML='<div class="top">'
+    +(o.icon?'<div class="ic">'+o.icon+'</div>':"")
+    +'<div><div class="mv">'+o.title+'</div>'
+    +'<div class="wy">'+(o.why||"")+'</div>'
+    +(o.tap?'<div class="tap">'+o.tap+'</div>':"")+'</div></div>'
+    +'<div class="navbtns">'+o.buttons.map((b,i)=>
+      '<button data-i="'+i+'" class="'+(b.cls||"")+'"'+(b.disabled?" disabled":"")+'>'+b.label+'</button>').join("")
+    +'</div>';
+  pop.querySelectorAll("button").forEach(btn=>btn.onclick=()=>{
+    sfx("click"); o.buttons[+btn.dataset.i].fn();
+  });
+}
+function hidePop(){$("pop").classList.remove("show");popPly=null;ctl=[];arrowOverride=null;}
+function renderNav(){
+  if(mode==="bot"){
+    $("btnBack").disabled=!bot.hist.some(h=>h.mine)||busy;
+    $("btnNext").disabled=true;
+    $("btnBack").textContent="↩ Take back";
+  }else if(mode==="think"){
+    $("btnBack").disabled=true;$("btnNext").disabled=true;
+    $("btnBack").textContent="◀ Back";
+  }else{
+    $("btnBack").textContent="◀ Back";
+    const cps=checkpoints();
+    const backTarget=popPly!==null?cps.filter(c=>c<popPly).pop():cps.pop();
+    $("btnBack").disabled=mode==="drill"||backTarget===undefined;
+    $("btnNext").disabled=popPly===null;
+  }
+}
+
+/* ---------- lesson flow (guided / test / traps / drill) ---------- */
+let rootNode=null;
 function checkpoints(){
   const out=[];
-  cur.moves.forEach((m,i)=>{if((i%2===0?"w":"b")===cur.color&&i+1<=furthest)out.push(i+1);});
+  hist.forEach((n,i)=>{if(((baseUcis.length+i)%2===0?"w":"b")===cur.color)out.push(i+1);});
   return out;
 }
-function rebuildTo(p){
-  board=startBoard(); lastMove=null;
-  for(let i=0;i<p;i++){
-    const u=cur.moves[i].u,[fx,fy]=sqXY(u.slice(0,2)),[tx,ty]=sqXY(u.slice(2,4));
-    applyUCI(board,u); lastMove=[fx,fy,tx,ty];
+function rebuildTo(cp){
+  pos=startPos(); lastMove=null;
+  for(const u of baseUcis){const m=findMove(pos,u);pos=applyMove(pos,m);lastMove=[m.fx,m.fy,m.tx,m.ty];}
+  node=rootNode;
+  for(let i=0;i<cp;i++){
+    const m=findMove(pos,hist[i].u); pos=applyMove(pos,m);
+    lastMove=[m.fx,m.fy,m.tx,m.ty];
+    node=node.children.find(c=>c.u===hist[i].u)||node;
   }
-  ply=p; sel=null; badSq=null;
-}
-function renderNav(){
-  const cps=checkpoints();
-  const backTarget=popPly!==null?cps.filter(c=>c<popPly).pop():cps.pop();
-  $("btnBack").disabled=mode==="drill"||backTarget===undefined;
-  $("btnNext").disabled=popPly===null;
+  sel=null; badSq=null;
 }
 function showCheckpoint(cp){
   popPly=cp; busy=true; done=false;
   rebuildTo(cp);
-  const m=cur.moves[cp-1],[tx,ty]=sqXY(m.u.slice(2,4));
-  ctl=attacks(board,tx,ty);
-  const cps=checkpoints(), hasBack=cps.some(c=>c<cp);
-  const pop=$("pop");
-  pop.innerHTML='<div class="top"><div class="ic">'+pieceSVG(board[ty][tx].t,cur.color)+'</div><div>'
-    +'<div class="mv"><span class="ok">✓</span> '+m.s+'</div>'
-    +'<div class="wy">'+(m.w||"")+'</div>'
-    +'<div class="tap">🟠 = squares it now controls</div></div></div>'
-    +'<div class="navbtns"><button id="popBack"'+(hasBack&&mode!=="drill"?"":" disabled")+'>◀ Back</button>'
-    +'<button id="popNext" class="next">Next ▶</button></div>';
-  pop.classList.add("show");
-  $("popBack").onclick=()=>{sfx("click");goBack();};
-  $("popNext").onclick=()=>{sfx("click");goNext();};
+  const n=hist[cp-1],[tx,ty]=sqXY(n.u.slice(2,4));
+  ctl=attacks(pos.b,tx,ty);
+  const hasBack=checkpoints().some(c=>c<cp);
+  showPop({
+    icon:pieceSVG(pos.b[ty][tx].t,cur.color),
+    title:'<span class="ok">✓</span> '+n.s,
+    why:n.w||"",
+    tap:"🟠 = squares it now controls",
+    buttons:[
+      {label:"◀ Back",disabled:!hasBack||mode==="drill",fn:goBack},
+      {label:"Next ▶",cls:"next",fn:goNext}
+    ]});
   renderBoard();
 }
-function hidePop(){
-  $("pop").classList.remove("show");
-  popPly=null; ctl=[];
-}
 function goBack(){
-  if(mode==="drill")return;
+  if(mode==="bot"){takeBackBot();return;}
+  if(mode==="drill"||mode==="think")return;
   const cps=checkpoints();
   const target=popPly!==null?cps.filter(c=>c<popPly).pop():cps.pop();
   if(target===undefined)return;
-  if(oppTimer){clearTimeout(oppTimer);oppTimer=null;pendingOpp=true;}
+  if(timer){clearTimeout(timer);timer=null;}
   showCheckpoint(target);
 }
 function goNext(){
   if(popPly===null)return;
   if(mode==="drill"){hidePop();busy=false;drillPos++;setupDrill();return;}
-  const cps=checkpoints(), nxt=cps.find(c=>c>popPly);
+  const nxt=checkpoints().find(c=>c>popPly);
   if(nxt!==undefined){showCheckpoint(nxt);return;}
   hidePop(); busy=false;
   rebuildTo(furthest);
-  if(furthest>=cur.moves.length){finish();return;}
-  pendingOpp=false;
+  if(!node.children.length){finishLesson();return;}
   advance();
 }
-$("btnBack").onclick=()=>{sfx("click");goBack();};
-$("btnNext").onclick=()=>{sfx("click");goNext();};
-
 function nextPrompt(){
-  if(done)return;
-  if(!myTurn()){prompt("Opponent is moving…","");return;}
-  const m=cur.moves[ply], [fx,fy]=sqXY(m.u.slice(0,2)), pc=board[fy][fx];
-  if(mode==="guided")prompt(NAMES[pc.t]+" → "+m.u.slice(2,4),"Tap the highlighted piece, then the square.");
+  if(done||!node||!node.children.length)return;
+  if(pos.turn!==cur.color){prompt("Opponent is moving…","");return;}
+  const exp=node.children[0],[fx,fy]=sqXY(exp.u.slice(0,2)),pc=pos.b[fy][fx];
+  if(mode==="guided"||mode==="traps")
+    prompt(NAMES[pc.t]+" → "+exp.u.slice(2,4),"Tap the highlighted piece, then the square.");
   else if(mode==="drill")prompt("🎯 Weak move "+(drillPos+1)+" / "+drillQueue.length,"Find the "+cur.name+" move.");
   else prompt("Your move","Find the "+cur.name+" move."+(mistakes?" Mistakes: "+mistakes:""));
 }
 function planHTML(){
   return '<div class="plan">'+cur.plan.map(l=>"<div>"+l+"</div>").join("")+"</div>";
 }
-function finish(){
-  done=true; hidePop();
-  if(finishCounted){renderBoard();return;}
+function finishLesson(){
+  done=true; hidePop(); renderBoard();
+  if(mode==="traps"){
+    sfx("complete"); touchStreak(false);
+    const tr=TRAPS[cur.id][trapIdx], next=(trapIdx+1)%TRAPS[cur.id].length;
+    $("prompt").innerHTML='<div class="big ok">✓ Trap learned</div>'
+      +'<div class="why">'+tr.name+' — '+(tr.kind==="set"?"spring it when he gives you the chance.":"now you\'ll spot it coming.")+'</div>'
+      +'<div class="row"><button id="btnNextTrap">Next trap ▶</button>'
+      +'<button id="btnPlayOut">🤖 Play it out vs bot</button></div>';
+    $("btnNextTrap").onclick=()=>{trapIdx=next;restart();};
+    $("btnPlayOut").onclick=()=>startBotMode(pos);
+    return;
+  }
+  if(finishCounted)return;
   finishCounted=true; sfx("complete");
   touchStreak(mode==="test");
   const p=store.get(), pr=p[cur.id]||{guided:0,tests:0,stars:0};
-  if(mode==="guided"){pr.guided=(pr.guided||0)+1;
-    $("prompt").innerHTML='<div class="big ok">✓ '+cur.name+' done</div>'+planHTML()
-      +'<div class="why">Now try Test me — same moves, no arrow.</div>';}
-  else{
+  let head,foot;
+  if(mode==="guided"){
+    pr.guided=(pr.guided||0)+1;
+    head='<div class="big ok">✓ '+cur.name+' done</div>';
+    foot="Now try Test me — same moves, no arrow. Or play this position out vs the bot.";
+  }else{
     const stars=mistakes===0&&hints===0?3:(mistakes<=2?2:1);
     pr.tests=(pr.tests||0)+1; pr.stars=Math.max(pr.stars||0,stars);
-    $("prompt").innerHTML='<div class="big ok">'+"★".repeat(stars)+"☆".repeat(3-stars)+"</div>"+planHTML()
-      +'<div class="why">'+(mistakes===0?"Perfect run. This opening is yours."
-        :mistakes+" mistake"+(mistakes>1?"s":"")+" — they're saved under 🎯 Weak moves.")+"</div>";
+    head='<div class="big ok">'+"★".repeat(stars)+"☆".repeat(3-stars)+"</div>";
+    foot=mistakes===0?"Perfect run. This opening is yours."
+      :mistakes+" mistake"+(mistakes>1?"s":"")+" — saved under 🎯 Weak moves.";
   }
-  p[cur.id]=pr; store.set(p); renderCards(); renderBoard();
+  p[cur.id]=pr; store.set(p); renderCards();
+  $("prompt").innerHTML=head+planHTML()+'<div class="why">'+foot+'</div>'
+    +'<div class="row"><button id="btnPlayOut">🤖 Play it out vs bot</button></div>';
+  $("btnPlayOut").onclick=()=>startBotMode(pos);
+}
+function pickOpponentChild(){
+  const kids=node.children;
+  if(kids.length===1)return kids[0];
+  const weights=kids.map(k=>k.main?2:1);
+  let r=Math.random()*weights.reduce((a,b)=>a+b,0);
+  for(let i=0;i<kids.length;i++){r-=weights[i];if(r<=0)return kids[i];}
+  return kids[0];
 }
 function advance(){
   renderBoard();
-  if(ply>=cur.moves.length){finish();return;}
-  if(!myTurn()){
+  if(!node.children.length){finishLesson();return;}
+  if(pos.turn!==cur.color){
     busy=true;
-    prompt("He plays "+cur.moves[ply].s,cur.moves[ply].w||"");
-    oppTimer=setTimeout(()=>{
-      oppTimer=null;
-      const u=cur.moves[ply].u, [fx,fy]=sqXY(u.slice(0,2)),[tx,ty]=sqXY(u.slice(2,4));
-      const castle=board[fy][fx]&&board[fy][fx].t==="k"&&Math.abs(tx-fx)===2;
-      const cap=applyUCI(board,u); lastMove=[fx,fy,tx,ty]; ply++; furthest=ply; busy=false;
-      moveSfx(cap,castle,inCheck(cur.color));
+    const child=pickOpponentChild();
+    const isVar=node.children.length>1&&!child.main;
+    prompt("He plays "+child.s,(isVar?"🔀 Variation! ":"")+(child.w||""));
+    timer=setTimeout(()=>{
+      timer=null;
+      const m=findMove(pos,child.u);
+      const cap=pos.b[m.ty][m.tx];
+      pos=applyMove(pos,m); lastMove=[m.fx,m.fy,m.tx,m.ty];
+      hist.push(child); node=child; furthest=hist.length; busy=false;
+      moveSfx(m,cap,pos);
       renderBoard();
-      if(ply>=cur.moves.length)finish(); else nextPrompt();
+      if(!node.children.length)finishLesson(); else nextPrompt();
     },900);
   }else nextPrompt();
+}
+function lessonCorrect(child,m){
+  const cap=pos.b[m.ty][m.tx];
+  pos=applyMove(pos,m); lastMove=[m.fx,m.fy,m.tx,m.ty]; sel=null; badSq=null;
+  if(mode==="drill"){
+    const item=drillQueue[drillPos];
+    recordWeak(item.key,-1,item.why,item.san);
+  }
+  hist.push(child); node=child; furthest=Math.max(furthest,hist.length);
+  moveSfx(m,cap,pos); sfx("correct");
+  showCheckpoint(hist.length);
+}
+function lessonWrong(x,y){
+  const exp=node.children[0];
+  mistakes++;
+  const prefix=baseUcis.concat(hist.map(n=>n.u));
+  recordWeak(weakKey(prefix,exp.u),+1,exp.w,exp.s);
+  badSq=[x,y]; sel=null; sfx("wrong");
+  renderBoard(); renderCards();
+  prompt("✕ Not this opening's move","Saved to 🎯 Weak moves. Try again.","no");
+  setTimeout(()=>{badSq=null;renderBoard();if(!done&&popPly===null)nextPrompt();},1000);
 }
 function setupDrill(){
   if(drillPos>=drillQueue.length){
@@ -563,94 +1052,341 @@ function setupDrill(){
       wk?wk+" still weak — drill again to clear them.":"Every "+cur.name+" move is solid. Test me for 3 stars.","ok");
     renderCards(); renderBoard(); return;
   }
-  ply=drillQueue[drillPos];
-  board=startBoard(); lastMove=null;
-  for(let i=0;i<ply;i++){
-    const u=cur.moves[i].u,[fx,fy]=sqXY(u.slice(0,2)),[tx,ty]=sqXY(u.slice(2,4));
-    applyUCI(board,u); lastMove=[fx,fy,tx,ty];
-  }
-  sel=null; badSq=null; ctl=[]; busy=false; done=false; popPly=null; furthest=ply;
+  const item=drillQueue[drillPos];
+  baseUcis=item.prefix.slice(); hist=[]; furthest=0; popPly=null;
+  rootNode={children:[{u:item.uci,s:item.san,w:item.why,children:[],main:true}]};
+  rebuildTo(0);
+  busy=false; done=false; ctl=[]; hintArrow=null;
   renderBoard(); nextPrompt();
 }
+function startTrap(){
+  const tr=TRAPS[cur.id][trapIdx];
+  baseUcis=tr.setup.slice(); hist=[]; furthest=0;
+  rootNode=chainTree(tr.line);
+  rebuildTo(0);
+  renderChips(); renderBoard();
+  prompt(tr.name,tr.intro);
+}
+
+/* ---------- bot + coach ---------- */
+function mainLineEnd(){
+  let p=startPos();
+  for(const m of cur.lines[0])p=applyUCIpos(p,m.u);
+  return p;
+}
+function startBotMode(fromPos){
+  mode="bot"; syncModeButtons();
+  bot.start=clonePos(fromPos);
+  restart();
+}
+function startBot(){
+  pos=clonePos(bot.start||mainLineEnd());
+  bot.hist=[]; bot.over=false; bot.pending=null;
+  hist=[]; baseUcis=[]; sel=null; busy=false; done=false; lastMove=null; ctl=[];
+  renderChips(); renderBoard();
+  if(pos.turn!==cur.color){prompt("🤖 Bot is thinking…","You play "+(cur.color==="w"?"White":"Black")+" — "+cur.name+" position.");botMoveDelayed();}
+  else prompt("🤖 Your move","Play the "+cur.name+" position out. 💡 = coach hint. Blunders get flagged.");
+}
+function botParams(){
+  return bot.strength==="easy"?{depth:1,rand:.85}
+    :bot.strength==="strong"?{depth:3,rand:0}:{depth:2,rand:.25};
+}
+function gameEndCheck(){
+  const moves=legalMoves(pos);
+  if(moves.length)return false;
+  bot.over=true; done=true;
+  if(inCheckPos(pos,pos.turn)){
+    const iWon=pos.turn!==cur.color;
+    prompt(iWon?"🏆 Checkmate — you win!":"💀 Checkmate — bot wins",
+      iWon?"The "+cur.name+" delivered. Play again or try Strong.":"Take back a few moves and see where it slipped.",iWon?"ok":"no");
+    sfx(iWon?"complete":"wrong");
+  }else{
+    prompt("🤝 Stalemate — draw","No legal moves. Honours even.");
+    sfx("complete");
+  }
+  renderBoard();
+  return true;
+}
+function botMoveDelayed(){
+  busy=true; renderBoard();
+  timer=setTimeout(()=>{
+    timer=null;
+    if(mode!=="bot"||bot.over)return;
+    const{depth,rand}=botParams();
+    const best=engineBest(pos,depth,rand);
+    if(!best.move){busy=false;gameEndCheck();return;}
+    const m=best.move, san=toSAN(pos,m), cap=pos.b[m.ty][m.tx];
+    bot.hist.push({san,uci:moveUCI(m),mine:false,posBefore:clonePos(pos)});
+    pos=applyMove(pos,m); lastMove=[m.fx,m.fy,m.tx,m.ty]; busy=false;
+    moveSfx(m,cap,pos);
+    renderBoard();
+    if(gameEndCheck())return;
+    prompt("Bot played "+san,inCheckPos(pos,pos.turn)?"⚠️ You're in check!":"Your move. 💡 for a coach hint.");
+  },500);
+}
+function applyPlayerBotMove(m){
+  const san=toSAN(pos,m), cap=pos.b[m.ty][m.tx];
+  bot.hist.push({san,uci:moveUCI(m),mine:true,posBefore:clonePos(pos)});
+  pos=applyMove(pos,m); lastMove=[m.fx,m.fy,m.tx,m.ty]; sel=null; hintArrow=null;
+  moveSfx(m,cap,pos);
+  renderBoard();
+  if(gameEndCheck())return;
+  prompt("You played "+san,"🤖 Bot is thinking…");
+  botMoveDelayed();
+}
+function playerBotMove(m){
+  const best=engineBest(pos,2,0);
+  const myScore=evalAfter(pos,m,2);
+  const loss=best.score-myScore;
+  if(loss>200&&moveUCI(best.move)!==moveUCI(m)){
+    bot.pending=m; busy=true;
+    arrowOverride={uci:moveUCI(best.move),color:"rgba(129,182,76,.95)"};
+    showPop({warn:true,
+      icon:pieceSVG(pos.b[best.move.fy][best.move.fx].t,cur.color),
+      title:"⚠️ Better was "+toSAN(pos,best.move),
+      why:"Your move ("+toSAN(pos,m)+") gives away "+(loss>600?"a lot — likely material.":"a big chunk of your advantage."),
+      buttons:[
+        {label:"↩ Take back",fn:()=>{hidePop();busy=false;sel=null;renderBoard();
+          prompt("Your move","Try the green arrow move — or find your own.");}},
+        {label:"Play anyway",cls:"next",fn:()=>{hidePop();busy=false;applyPlayerBotMove(bot.pending);}}
+      ]});
+    renderBoard();
+    return;
+  }
+  applyPlayerBotMove(m);
+}
+function takeBackBot(){
+  if(busy||!bot.hist.some(h=>h.mine))return;
+  let entry=null;
+  while(bot.hist.length){
+    entry=bot.hist.pop();
+    if(entry.mine)break;
+  }
+  pos=clonePos(entry.posBefore);
+  bot.over=false; done=false; sel=null; lastMove=null; hintArrow=null;
+  renderBoard();
+  prompt("↩ Taken back","Your move again. 💡 if you want the coach's idea.");
+}
+function resignBot(){
+  if(bot.over)return;
+  bot.over=true; done=true;
+  if(timer){clearTimeout(timer);timer=null;}
+  busy=false;
+  prompt("🏳 You resigned","Restart to play the position again — or drop to Easy and build up.");
+  renderBoard();
+}
+
+/* ---------- think ahead ---------- */
+function startThink(){
+  const line=cur.lines[0];
+  const spots=[];
+  line.forEach((m,i)=>{if(i>=2&&((i%2===0?"w":"b")===cur.color))spots.push(i);});
+  const idx=spots[Math.floor(Math.random()*spots.length)];
+  pos=startPos(); baseUcis=[]; hist=[]; lastMove=null; sel=null; ctl=[]; hintArrow=null;
+  for(let i=0;i<idx;i++){const m=findMove(pos,line[i].u);pos=applyMove(pos,m);lastMove=[m.fx,m.fy,m.tx,m.ty];}
+  think={stage:0,score:0,book:line[idx].u,hinted:false};
+  busy=false; done=false;
+  renderChips(); renderBoard(); thinkPrompt();
+}
+function thinkPrompt(){
+  const labels=["🔭 1/3 · Your move","🔭 2/3 · Predict HIS best reply","🔭 3/3 · And your next move?"];
+  const whys=["Find the strongest move in this "+cur.name+" position.",
+    "Tap his piece and where he'll move it. Think like the opponent.",
+    "Finish the line. Score so far: "+think.score+"/2"];
+  prompt(labels[think.stage],whys[think.stage]);
+}
+function thinkMove(m){
+  const best=engineBest(pos,3,0);
+  const loss=best.score-evalAfter(pos,m,3);
+  const good=loss<=60||(think.stage===0&&moveUCI(m)===think.book);
+  if(good&&!think.hinted)think.score++;
+  sfx(good?"correct":"wrong");
+  const bestSan=toSAN(pos,best.move);
+  arrowOverride={uci:moveUCI(best.move),color:good?"rgba(129,182,76,.95)":"rgba(224,82,82,.95)"};
+  const cap=pos.b[best.move.ty][best.move.tx];
+  const stageDone=think.stage;
+  pos=applyMove(pos,best.move);
+  lastMove=[best.move.fx,best.move.fy,best.move.tx,best.move.ty];
+  sel=null; busy=true;
+  moveSfx(best.move,cap,pos);
+  showPop({
+    icon:pieceSVG(pos.b[best.move.ty][best.move.tx].t,opp(pos.turn)),
+    title:(good?"✓ ":"✕ Best was ")+bestSan,
+    why:good?"You saw it. That's thinking ahead."
+      :(stageDone===1?"He'd play that — now you know what to expect.":"That was the move. See why before you tap Next."),
+    buttons:[{label:stageDone>=2?"See score ▶":"Next ▶",cls:"next",fn:()=>{
+      hidePop(); busy=false; think.hinted=false; think.stage++;
+      if(think.stage>2){
+        done=true;
+        prompt("🔭 "+think.score+" / 3",think.score===3?"Perfect vision. Try another position."
+          :think.score===2?"Strong. One more position?"
+          :"This is the muscle. Another position — it gets easier.",think.score>=2?"ok":"");
+        sfx("complete"); renderBoard();
+      }else{renderBoard();thinkPrompt();}
+    }}]});
+  renderBoard();
+}
+
+/* ---------- what if ---------- */
+function whatIfMove(m){
+  const best=engineBest(pos,3,0);
+  const after=applyMove(pos,m);
+  const myScore=-search(after,2,-Infinity,Infinity,1);
+  const loss=best.score-myScore;
+  const reply=engineBest(after,3,0);
+  const replySan=reply.move?toSAN(after,reply.move):null;
+  if(reply.move)arrowOverride={uci:moveUCI(reply.move),color:"rgba(224,82,82,.95)"};
+  const verdict=loss<=50?"👍 Good move":loss<=150?"😐 Playable":"👎 That hurts";
+  const why=(replySan?"He replies "+replySan+". ":"")
+    +(loss<=50?"Basically as good as the best move ("+toSAN(pos,best.move)+")."
+      :loss<=150?"Slightly worse than "+toSAN(pos,best.move)+", but the game goes on."
+      :loss>600?"That likely loses material. Best was "+toSAN(pos,best.move)+"."
+      :"You give away a real chunk. Best was "+toSAN(pos,best.move)+".");
+  busy=true; sel=null;
+  showPop({warn:loss>150,
+    icon:pieceSVG(pos.b[m.fy][m.fx].t,cur.color),
+    title:verdict+" · "+toSAN(pos,m),
+    why:why,
+    tap:replySan?"🔴 arrow = his reply":"" ,
+    buttons:[{label:"Got it",cls:"next",fn:()=>{hidePop();busy=false;setWhatIf(false);renderBoard();}}]});
+  renderBoard();
+}
+function setWhatIf(on){
+  whatIf=on; sel=null;
+  $("btnWhatIf").classList.toggle("armed",on);
+  if(on)prompt("🤔 What if…?","Tap any of your pieces, then a square. I'll judge it — lesson untouched.");
+  renderBoard();
+}
+
+/* ---------- tap router ---------- */
 function tap(x,y){
-  if(busy||done||!myTurn()||ctl.length||popPly!==null)return;
-  const m=cur.moves[ply], [fx,fy]=sqXY(m.u.slice(0,2)),[tx,ty]=sqXY(m.u.slice(2,4));
-  const pc=board[y][x];
+  if(busy||done||popPly!==null)return;
+  const sideColor=mode==="think"?pos.turn:cur.color;
+  const pc=pos.b[y][x];
   if(sel&&sel[0]===x&&sel[1]===y){sel=null;renderBoard();return;}
   if(sel){
-    if(sel[0]===fx&&sel[1]===fy&&x===tx&&y===ty){          // correct
-      const castle=board[fy][fx].t==="k"&&Math.abs(tx-fx)===2;
-      const cap=applyUCI(board,m.u); lastMove=[fx,fy,tx,ty]; sel=null; badSq=null;
-      if(mode==="drill")recordWeak(-1);
-      ply++; furthest=Math.max(furthest,ply);
-      pendingOpp=ply<cur.moves.length;
-      moveSfx(cap,castle,inCheck(cur.color==="w"?"b":"w"));
-      sfx("correct");
-      showCheckpoint(ply);
-      return;
+    const m=legalTargets(sel[0],sel[1]).find(mv=>mv.tx===x&&mv.ty===y&&(!mv.promo||mv.promo==="q"));
+    if(m){
+      if(whatIf){whatIfMove(m);return;}
+      if(mode==="bot"){playerBotMove(m);return;}
+      if(mode==="think"){thinkMove(m);return;}
+      const child=node.children.find(c=>c.u===moveUCI(m));
+      if(child){lessonCorrect(child,m);return;}
+      if(mode==="test"||mode==="drill"){lessonWrong(x,y);return;}
+      sel=null;renderBoard();return;
     }
-    if(pc&&pc.c===cur.color){sel=[x,y];renderBoard();return;}
-    if(mode==="test"||mode==="drill"){                       // wrong target
-      mistakes++; recordWeak(+1); badSq=[x,y]; sel=null; sfx("wrong");
-      renderBoard(); renderCards();
-      prompt("✕ Not this opening's move","Saved to 🎯 Weak moves. Try again.","no");
-      setTimeout(()=>{badSq=null;renderBoard();if(!done)nextPrompt();},1000);
-      return;
-    }
-    sel=null;renderBoard();return;                           // guided: ignore
+    if(pc&&pc.c===sideColor){sel=[x,y];renderBoard();return;}
+    sel=null;renderBoard();return;
   }
-  if(pc&&pc.c===cur.color){
-    if(mode==="guided"&&!(x===fx&&y===fy)){
-      prompt(NAMES[board[fy][fx].t]+" → "+m.u.slice(2,4),"That one. Follow the arrow.");
-      return;
+  if(pc&&pc.c===sideColor){
+    if((mode==="guided"||mode==="traps")&&!whatIf&&node&&node.children.length){
+      const exp=node.children[0],[fx,fy]=sqXY(exp.u.slice(0,2));
+      if(!(x===fx&&y===fy)){
+        prompt(NAMES[pos.b[fy][fx].t]+" → "+exp.u.slice(2,4),"That one. Follow the arrow.");
+        return;
+      }
     }
-    sel=[x,y]; renderBoard();
+    if(mode==="bot"&&pos.turn!==cur.color)return;
+    sel=[x,y]; sfx("click"); renderBoard();
   }
 }
+
+/* ---------- mode / restart / buttons ---------- */
+function syncModeButtons(){
+  [["modeGuided","guided"],["modeTest","test"],["modeDrill","drill"],
+   ["modeTraps","traps"],["modeBot","bot"],["modeThink","think"]]
+   .forEach(([id,v])=>$(id).classList.toggle("on",v===mode));
+}
 function restart(){
-  if(oppTimer){clearTimeout(oppTimer);oppTimer=null;}
-  $("pop").classList.remove("show");
-  board=startBoard(); ply=0; sel=null; mistakes=0; hints=0; busy=false; done=false;
-  lastMove=null; badSq=null; ctl=[];
-  furthest=0; popPly=null; pendingOpp=false; finishCounted=false;
-  renderCards(); renderStreak();
+  if(timer){clearTimeout(timer);timer=null;}
+  hidePop(); whatIf=false; $("btnWhatIf").classList.remove("armed");
+  sel=null; mistakes=0; hints=0; busy=false; done=false;
+  lastMove=null; badSq=null; ctl=[]; hintArrow=null; arrowOverride=null;
+  hist=[]; baseUcis=[]; furthest=0; popPly=null; finishCounted=false;
+  renderCards(); renderStreak(); renderChips();
   if(mode==="drill"){
-    drillQueue=Object.keys(weakOf(cur)).map(Number).sort((a,b)=>a-b);
+    drillQueue=Object.entries(weakOf(cur)).map(([key,v])=>{
+      const[prefix,uci]=key.split(">");
+      return{key,prefix:prefix?prefix.split(" "):[],uci,
+        why:typeof v==="object"?v.why:"",san:typeof v==="object"?v.san:uci};
+    });
     drillPos=0;
     if(!drillQueue.length){
-      done=true; renderBoard();
+      pos=startPos(); rootNode=cur.tree; node=rootNode; done=true;
+      renderBoard();
       prompt("🎉 No weak moves yet","Play Test me — moves you miss land here for drilling.","ok");
       return;
     }
     setupDrill(); return;
   }
+  if(mode==="traps"){startTrap();return;}
+  if(mode==="bot"){startBot();return;}
+  if(mode==="think"){startThink();return;}
+  pos=startPos(); rootNode=cur.tree; node=rootNode;
   renderBoard(); advance();
 }
 function setMode(m){
-  mode=m;
-  [["modeGuided","guided"],["modeTest","test"],["modeDrill","drill"]].forEach(([id,v])=>
-    $(id).classList.toggle("on",v===m));
+  mode=m; syncModeButtons();
+  if(m==="bot")bot.start=null;
   restart();
 }
-$("modeGuided").onclick=()=>setMode("guided");
-$("modeTest").onclick=()=>setMode("test");
-$("modeDrill").onclick=()=>setMode("drill");
-$("btnRestart").onclick=restart;
-$("btnHint").onclick=()=>{
-  if(done||busy||!myTurn()||ctl.length||popPly!==null)return;
-  const m=cur.moves[ply],[fx,fy]=sqXY(m.u.slice(0,2));
-  if(mode!=="guided")hints++;
-  sel=[fx,fy]; renderBoard();
-  prompt("💡 "+NAMES[board[fy][fx].t]+" → "+m.u.slice(2,4),m.w||"");
+function initUI(){
+  $("modeGuided").onclick=()=>setMode("guided");
+  $("modeTest").onclick=()=>setMode("test");
+  $("modeDrill").onclick=()=>setMode("drill");
+  $("modeTraps").onclick=()=>setMode("traps");
+  $("modeBot").onclick=()=>setMode("bot");
+  $("modeThink").onclick=()=>setMode("think");
+  $("btnRestart").onclick=restart;
+  $("btnBack").onclick=()=>{sfx("click");goBack();};
+  $("btnNext").onclick=()=>{sfx("click");goNext();};
+  $("btnWhatIf").onclick=()=>{
+    if(mode==="think"){prompt("🤔 Not here","Think-ahead already judges every move. Use What-if in Guided, Test, Traps or Bot.");return;}
+    if(busy||done||popPly!==null)return;
+    if(mode==="bot"&&pos.turn!==cur.color)return;
+    setWhatIf(!whatIf);
+    if(!whatIf){if(mode==="bot")prompt("🤖 Your move","");else nextPrompt();}
+  };
+  $("btnHint").onclick=()=>{
+    if(done||busy||popPly!==null)return;
+    if(mode==="bot"){
+      if(pos.turn!==cur.color)return;
+      const best=engineBest(pos,3,0);
+      hintArrow=moveUCI(best.move);
+      const cap=pos.b[best.move.ty][best.move.tx];
+      prompt("💡 Coach: "+toSAN(pos,best.move),
+        cap?"Wins material / trades well.":inCheckPos(applyMove(pos,best.move),opp(cur.color))?"Gives check — keep the pressure.":"Strongest move here. Trust it, then ask why.");
+      renderBoard(); return;
+    }
+    if(mode==="think"){
+      const best=engineBest(pos,3,0);
+      hintArrow=moveUCI(best.move); think.hinted=true;
+      prompt("💡 "+toSAN(pos,best.move),"Hint used — this one won't score.");
+      renderBoard(); return;
+    }
+    if(!myTurnLesson())return;
+    const exp=node.children[0],[fx,fy]=sqXY(exp.u.slice(0,2));
+    if(mode!=="guided"&&mode!=="traps")hints++;
+    sel=[fx,fy]; renderBoard();
+    prompt("💡 "+NAMES[pos.b[fy][fx].t]+" → "+exp.u.slice(2,4),exp.w||"");
+  };
+  const renderSound=()=>{$("btnSound").textContent=soundOn?"🔊":"🔇";};
+  $("btnSound").onclick=()=>{
+    soundOn=!soundOn;
+    try{localStorage.setItem("chess-sound",soundOn?"1":"0");}catch(e){}
+    renderSound(); if(soundOn)sfx("correct");
+  };
+  renderSound();
+  migrateWeak();
+  syncModeButtons();
+  restart();
+}
+if(typeof document!=="undefined")initUI();
+if(typeof module!=="undefined")module.exports={
+  OPENINGS,TRAPS,startPos,legalMoves,applyMove,applyUCIpos,findMove,moveUCI,
+  toSAN,evaluate,engineBest,evalAfter,perft,search
 };
-function renderSound(){$("btnSound").textContent=soundOn?"🔊":"🔇";}
-$("btnSound").onclick=()=>{
-  soundOn=!soundOn;
-  try{localStorage.setItem("chess-sound",soundOn?"1":"0");}catch(e){}
-  renderSound(); if(soundOn)sfx("correct");
-};
-renderSound();
-restart();
+
 </script>
 </body>
 </html>
