@@ -56,9 +56,18 @@
     filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
   .arrow{position:absolute;inset:0;pointer-events:none;z-index:3}
   .pop{position:absolute;left:10px;right:10px;bottom:10px;z-index:5;background:rgba(24,22,20,.96);
-    border:2px solid var(--green);border-radius:14px;padding:12px 14px;display:none;cursor:pointer;
+    border:2px solid var(--green);border-radius:14px;padding:12px 14px;display:none;
     box-shadow:0 8px 28px rgba(0,0,0,.55)}
-  .pop.show{display:flex;gap:12px;align-items:center;animation:popin .18s ease-out}
+  .pop.show{display:block;animation:popin .18s ease-out}
+  .pop .top{display:flex;gap:12px;align-items:center}
+  .pop .navbtns{display:flex;gap:8px;margin-top:10px}
+  .pop .navbtns button{flex:1;font:inherit;font-weight:800;font-size:16px;border:0;border-radius:10px;
+    padding:12px 0;cursor:pointer;background:var(--panel2);color:var(--text)}
+  .pop .navbtns button.next{background:var(--green);color:#fff;box-shadow:0 3px 0 var(--green-d)}
+  .pop .navbtns button:disabled{opacity:.35;cursor:default}
+  .row button:disabled{opacity:.35;cursor:default}
+  #btnSound{float:right;font:inherit;font-size:20px;background:var(--panel2);color:var(--text);
+    border:0;border-radius:10px;padding:6px 12px;cursor:pointer;margin-top:4px}
   @keyframes popin{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
   .pop .ic{flex:0 0 46px;line-height:0}
   .pop .ic svg{width:46px;height:46px}
@@ -86,7 +95,7 @@
 </style>
 </head>
 <body>
-<h1>♟ Chess Openings</h1>
+<h1>♟ Chess Openings <button id="btnSound" title="Sound on/off">🔊</button></h1>
 <p class="sub">Pick one. Play it. That's it. <span class="streak" id="streak"></span></p>
 
 <div class="cards" id="cards"></div>
@@ -104,6 +113,11 @@
   <div class="pop" id="pop"></div>
 </div>
 <div class="bar" id="barBot"></div>
+
+<div class="row">
+  <button id="btnBack">◀ Back</button>
+  <button id="btnNext">Next ▶</button>
+</div>
 
 <div class="prompt" id="prompt"></div>
 
@@ -254,7 +268,8 @@ function attacks(b,x,y){ /* squares this piece controls, incl. defended own piec
 
 /* ---------- state ---------- */
 let cur=OPENINGS[0], mode="guided", board, ply, sel, mistakes, hints, busy, done, lastMove, badSq;
-let ctl=[], popTimer=null, popNext=null, drillQueue=[], drillPos=0;
+let ctl=[], drillQueue=[], drillPos=0;
+let furthest=0, popPly=null, pendingOpp=false, oppTimer=null, finishCounted=false;
 const $=id=>document.getElementById(id);
 const store={
   get(){try{return JSON.parse(localStorage.getItem("chess-openings-progress")||"{}");}catch(e){return{};}},
@@ -286,6 +301,67 @@ function renderStreak(){
     +"Today: 1 test "+(goal?"✓ done":"○");
 }
 
+/* ---------- SFX: synthesized, no audio files ---------- */
+let AC=null, soundOn=true;
+try{soundOn=localStorage.getItem("chess-sound")!=="0";}catch(e){}
+function audio(){
+  if(!AC){const C=window.AudioContext||window.webkitAudioContext; if(!C)return null; AC=new C();}
+  if(AC.state==="suspended")AC.resume();
+  return AC;
+}
+document.addEventListener("pointerdown",()=>{if(soundOn)audio();});
+function tone(f,dur,type,gain,delay,slide){
+  const ac=audio(); if(!ac)return;
+  const t=ac.currentTime+(delay||0), o=ac.createOscillator(), g=ac.createGain();
+  o.type=type||"sine"; o.frequency.setValueAtTime(f,t);
+  if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+dur);
+  g.gain.setValueAtTime(gain||.3,t);
+  g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t+dur+.02);
+}
+function noiseHit(dur,freq,gain,delay,type){
+  const ac=audio(); if(!ac)return;
+  const t=ac.currentTime+(delay||0), n=Math.floor(ac.sampleRate*dur);
+  const buf=ac.createBuffer(1,n,ac.sampleRate), d=buf.getChannelData(0);
+  for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);
+  const src=ac.createBufferSource(); src.buffer=buf;
+  const flt=ac.createBiquadFilter(); flt.type=type||"lowpass"; flt.frequency.value=freq;
+  const g=ac.createGain(); g.gain.setValueAtTime(gain,t);
+  g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  src.connect(flt).connect(g).connect(ac.destination); src.start(t);
+}
+function thock(delay,sharp){
+  noiseHit(.07,sharp?2200:850,sharp?.55:.5,delay,sharp?"bandpass":"lowpass");
+  tone(sharp?230:165,.1,"sine",.55,delay,sharp?95:68);
+}
+function sfx(name){
+  if(!soundOn)return;
+  try{
+    if(name==="move")thock(0,false);
+    else if(name==="capture")thock(0,true);
+    else if(name==="castle"){thock(0,false);thock(.13,false);}
+    else if(name==="check"){tone(880,.13,"sine",.22,0);tone(1175,.18,"sine",.22,.11);}
+    else if(name==="correct"){tone(1319,.2,"sine",.16,.07);tone(1760,.26,"sine",.13,.16);}
+    else if(name==="wrong")tone(165,.22,"square",.13,0,105);
+    else if(name==="complete")[659,784,988,1319].forEach((f,i)=>tone(f,.32,"sine",.2,i*.11));
+    else if(name==="click")noiseHit(.035,1400,.25,0,"bandpass");
+  }catch(e){}
+}
+function moveSfx(cap,castle,givesCheck){
+  sfx(castle?"castle":(cap?"capture":"move"));
+  if(givesCheck)setTimeout(()=>sfx("check"),140);
+}
+function inCheck(color){
+  let kx=-1,ky=-1;
+  for(let y=0;y<8;y++)for(let x=0;x<8;x++)
+    if(board[y][x]&&board[y][x].t==="k"&&board[y][x].c===color){kx=x;ky=y;}
+  if(kx<0)return false;
+  for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+    const pc=board[y][x];
+    if(pc&&pc.c!==color&&attacks(board,x,y).some(m=>m[0]===kx&&m[1]===ky))return true;
+  }
+  return false;
+}
 function renderCards(){
   const p=store.get();
   $("cards").innerHTML=OPENINGS.map(o=>{
@@ -342,11 +418,11 @@ function renderBoard(){
     d.onclick=()=>tap(x,y);
     el.appendChild(d);
   }
-  renderArrow(); renderBars(); renderMoves();
+  renderArrow(); renderBars(); renderMoves(); renderNav();
 }
 function renderArrow(){
   const a=$("arrow");
-  if(mode!=="guided"||done||!myTurn()||ctl.length){a.innerHTML="";return;}
+  if(mode!=="guided"||done||!myTurn()||ctl.length||popPly!==null){a.innerHTML="";return;}
   const u=cur.moves[ply].u, flip=cur.color==="b";
   const P=s=>{const[x,y]=sqXY(s);return[flip?7-x:x,flip?7-y:y];};
   const [fx,fy]=P(u.slice(0,2)),[tx,ty]=P(u.slice(2,4));
@@ -368,29 +444,70 @@ function prompt(big,why,cls){
   $("prompt").innerHTML='<div class="big '+(cls||"")+'">'+big+'</div>'
     +(why?'<div class="why">'+why+'</div>':"");
 }
-/* explanation pop-up: why + amber dots = squares the piece now controls */
-function showPop(m,pcType,next){
-  const [tx,ty]=sqXY(m.u.slice(2,4));
+/* explanation pop-up: stays until Next. Back/Next review earlier moves
+   without touching progress — board is rebuilt from the move list. */
+function checkpoints(){
+  const out=[];
+  cur.moves.forEach((m,i)=>{if((i%2===0?"w":"b")===cur.color&&i+1<=furthest)out.push(i+1);});
+  return out;
+}
+function rebuildTo(p){
+  board=startBoard(); lastMove=null;
+  for(let i=0;i<p;i++){
+    const u=cur.moves[i].u,[fx,fy]=sqXY(u.slice(0,2)),[tx,ty]=sqXY(u.slice(2,4));
+    applyUCI(board,u); lastMove=[fx,fy,tx,ty];
+  }
+  ply=p; sel=null; badSq=null;
+}
+function renderNav(){
+  const cps=checkpoints();
+  const backTarget=popPly!==null?cps.filter(c=>c<popPly).pop():cps.pop();
+  $("btnBack").disabled=mode==="drill"||backTarget===undefined;
+  $("btnNext").disabled=popPly===null;
+}
+function showCheckpoint(cp){
+  popPly=cp; busy=true; done=false;
+  rebuildTo(cp);
+  const m=cur.moves[cp-1],[tx,ty]=sqXY(m.u.slice(2,4));
   ctl=attacks(board,tx,ty);
-  renderBoard();
+  const cps=checkpoints(), hasBack=cps.some(c=>c<cp);
   const pop=$("pop");
-  pop.innerHTML='<div class="ic">'+pieceSVG(pcType,cur.color)+'</div><div>'
+  pop.innerHTML='<div class="top"><div class="ic">'+pieceSVG(board[ty][tx].t,cur.color)+'</div><div>'
     +'<div class="mv"><span class="ok">✓</span> '+m.s+'</div>'
     +'<div class="wy">'+(m.w||"")+'</div>'
-    +'<div class="tap">🟠 = squares it now controls · tap to continue</div></div>';
+    +'<div class="tap">🟠 = squares it now controls</div></div></div>'
+    +'<div class="navbtns"><button id="popBack"'+(hasBack&&mode!=="drill"?"":" disabled")+'>◀ Back</button>'
+    +'<button id="popNext" class="next">Next ▶</button></div>';
   pop.classList.add("show");
-  popNext=next;
-  clearTimeout(popTimer);
-  popTimer=setTimeout(continuePop,2400);
+  $("popBack").onclick=()=>{sfx("click");goBack();};
+  $("popNext").onclick=()=>{sfx("click");goNext();};
+  renderBoard();
 }
-function continuePop(){
-  clearTimeout(popTimer);
+function hidePop(){
   $("pop").classList.remove("show");
-  ctl=[]; renderBoard();
-  const n=popNext; popNext=null;
-  if(n)n();
+  popPly=null; ctl=[];
 }
-$("pop").onclick=continuePop;
+function goBack(){
+  if(mode==="drill")return;
+  const cps=checkpoints();
+  const target=popPly!==null?cps.filter(c=>c<popPly).pop():cps.pop();
+  if(target===undefined)return;
+  if(oppTimer){clearTimeout(oppTimer);oppTimer=null;pendingOpp=true;}
+  showCheckpoint(target);
+}
+function goNext(){
+  if(popPly===null)return;
+  if(mode==="drill"){hidePop();busy=false;drillPos++;setupDrill();return;}
+  const cps=checkpoints(), nxt=cps.find(c=>c>popPly);
+  if(nxt!==undefined){showCheckpoint(nxt);return;}
+  hidePop(); busy=false;
+  rebuildTo(furthest);
+  if(furthest>=cur.moves.length){finish();return;}
+  pendingOpp=false;
+  advance();
+}
+$("btnBack").onclick=()=>{sfx("click");goBack();};
+$("btnNext").onclick=()=>{sfx("click");goNext();};
 
 function nextPrompt(){
   if(done)return;
@@ -404,7 +521,10 @@ function planHTML(){
   return '<div class="plan">'+cur.plan.map(l=>"<div>"+l+"</div>").join("")+"</div>";
 }
 function finish(){
-  done=true; touchStreak(mode==="test");
+  done=true; hidePop();
+  if(finishCounted){renderBoard();return;}
+  finishCounted=true; sfx("complete");
+  touchStreak(mode==="test");
   const p=store.get(), pr=p[cur.id]||{guided:0,tests:0,stars:0};
   if(mode==="guided"){pr.guided=(pr.guided||0)+1;
     $("prompt").innerHTML='<div class="big ok">✓ '+cur.name+' done</div>'+planHTML()
@@ -424,9 +544,12 @@ function advance(){
   if(!myTurn()){
     busy=true;
     prompt("He plays "+cur.moves[ply].s,cur.moves[ply].w||"");
-    setTimeout(()=>{
+    oppTimer=setTimeout(()=>{
+      oppTimer=null;
       const u=cur.moves[ply].u, [fx,fy]=sqXY(u.slice(0,2)),[tx,ty]=sqXY(u.slice(2,4));
-      applyUCI(board,u); lastMove=[fx,fy,tx,ty]; ply++; busy=false;
+      const castle=board[fy][fx]&&board[fy][fx].t==="k"&&Math.abs(tx-fx)===2;
+      const cap=applyUCI(board,u); lastMove=[fx,fy,tx,ty]; ply++; furthest=ply; busy=false;
+      moveSfx(cap,castle,inCheck(cur.color));
       renderBoard();
       if(ply>=cur.moves.length)finish(); else nextPrompt();
     },900);
@@ -446,29 +569,30 @@ function setupDrill(){
     const u=cur.moves[i].u,[fx,fy]=sqXY(u.slice(0,2)),[tx,ty]=sqXY(u.slice(2,4));
     applyUCI(board,u); lastMove=[fx,fy,tx,ty];
   }
-  sel=null; badSq=null; ctl=[]; busy=false; done=false;
+  sel=null; badSq=null; ctl=[]; busy=false; done=false; popPly=null; furthest=ply;
   renderBoard(); nextPrompt();
 }
 function tap(x,y){
-  if(busy||done||!myTurn()||ctl.length)return;
+  if(busy||done||!myTurn()||ctl.length||popPly!==null)return;
   const m=cur.moves[ply], [fx,fy]=sqXY(m.u.slice(0,2)),[tx,ty]=sqXY(m.u.slice(2,4));
   const pc=board[y][x];
   if(sel&&sel[0]===x&&sel[1]===y){sel=null;renderBoard();return;}
   if(sel){
     if(sel[0]===fx&&sel[1]===fy&&x===tx&&y===ty){          // correct
-      const pcType=board[fy][fx].t;
-      applyUCI(board,m.u); lastMove=[fx,fy,tx,ty]; sel=null; badSq=null;
+      const castle=board[fy][fx].t==="k"&&Math.abs(tx-fx)===2;
+      const cap=applyUCI(board,m.u); lastMove=[fx,fy,tx,ty]; sel=null; badSq=null;
       if(mode==="drill")recordWeak(-1);
-      ply++;
-      renderBoard();
-      busy=true;
-      showPop(m,pcType,()=>{busy=false;
-        if(mode==="drill"){drillPos++;setupDrill();}else advance();});
+      ply++; furthest=Math.max(furthest,ply);
+      pendingOpp=ply<cur.moves.length;
+      moveSfx(cap,castle,inCheck(cur.color==="w"?"b":"w"));
+      sfx("correct");
+      showCheckpoint(ply);
       return;
     }
     if(pc&&pc.c===cur.color){sel=[x,y];renderBoard();return;}
     if(mode==="test"||mode==="drill"){                       // wrong target
-      mistakes++; recordWeak(+1); badSq=[x,y]; sel=null; renderBoard(); renderCards();
+      mistakes++; recordWeak(+1); badSq=[x,y]; sel=null; sfx("wrong");
+      renderBoard(); renderCards();
       prompt("✕ Not this opening's move","Saved to 🎯 Weak moves. Try again.","no");
       setTimeout(()=>{badSq=null;renderBoard();if(!done)nextPrompt();},1000);
       return;
@@ -484,9 +608,11 @@ function tap(x,y){
   }
 }
 function restart(){
-  clearTimeout(popTimer); $("pop").classList.remove("show");
+  if(oppTimer){clearTimeout(oppTimer);oppTimer=null;}
+  $("pop").classList.remove("show");
   board=startBoard(); ply=0; sel=null; mistakes=0; hints=0; busy=false; done=false;
   lastMove=null; badSq=null; ctl=[];
+  furthest=0; popPly=null; pendingOpp=false; finishCounted=false;
   renderCards(); renderStreak();
   if(mode==="drill"){
     drillQueue=Object.keys(weakOf(cur)).map(Number).sort((a,b)=>a-b);
@@ -511,12 +637,19 @@ $("modeTest").onclick=()=>setMode("test");
 $("modeDrill").onclick=()=>setMode("drill");
 $("btnRestart").onclick=restart;
 $("btnHint").onclick=()=>{
-  if(done||busy||!myTurn()||ctl.length)return;
+  if(done||busy||!myTurn()||ctl.length||popPly!==null)return;
   const m=cur.moves[ply],[fx,fy]=sqXY(m.u.slice(0,2));
   if(mode!=="guided")hints++;
   sel=[fx,fy]; renderBoard();
   prompt("💡 "+NAMES[board[fy][fx].t]+" → "+m.u.slice(2,4),m.w||"");
 };
+function renderSound(){$("btnSound").textContent=soundOn?"🔊":"🔇";}
+$("btnSound").onclick=()=>{
+  soundOn=!soundOn;
+  try{localStorage.setItem("chess-sound",soundOn?"1":"0");}catch(e){}
+  renderSound(); if(soundOn)sfx("correct");
+};
+renderSound();
 restart();
 </script>
 </body>
