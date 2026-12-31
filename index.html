@@ -9,7 +9,7 @@
   :root{
     --bg:#302e2b; --panel:#262421; --panel2:#3d3a37; --text:#f2f0eb; --muted:#b8b4ac;
     --green:#81b64c; --green-d:#6a9a3e; --light:#eeeed2; --dark:#769656;
-    --hl:rgba(246,246,105,.75); --bad:#e05252; --good:#81b64c;
+    --hl:rgba(246,246,105,.75); --bad:#e05252; --good:#81b64c; --amber:#f6c453;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
   html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
@@ -17,6 +17,7 @@
   body{max-width:560px;margin:0 auto;padding:14px 14px 40px}
   h1{font-size:26px;margin:6px 0 2px;letter-spacing:.2px}
   .sub{color:var(--muted);font-size:14px;margin:0 0 14px}
+  .sub .streak{color:var(--amber);font-weight:700}
   .cards{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px}
   .card{background:var(--panel);border:2px solid transparent;border-radius:12px;padding:10px 8px;
     cursor:pointer;text-align:left;color:var(--text);font:inherit}
@@ -27,8 +28,9 @@
   .badge.w{background:#f2f0eb;color:#262421}.badge.b{background:#141311;color:#f2f0eb;border:1px solid #555}
   .card .stars{font-size:13px;color:#f6c453;min-height:16px;letter-spacing:1px}
   .card .stars .off{color:#5a564f}
-  .modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
-  .modes button{font:inherit;font-weight:700;font-size:16px;border:0;border-radius:12px;padding:13px 0;
+  .card .weak{font-size:11px;color:#ff9c9c;font-weight:700;min-height:14px}
+  .modes{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px}
+  .modes button{font:inherit;font-weight:700;font-size:14.5px;border:0;border-radius:12px;padding:13px 0;
     cursor:pointer;background:var(--panel2);color:var(--muted)}
   .modes button.on{background:var(--green);color:#fff;box-shadow:0 3px 0 var(--green-d)}
   .bar{display:flex;align-items:center;gap:8px;padding:6px 2px;min-height:34px}
@@ -48,14 +50,29 @@
   .sq.bad::before{content:"";position:absolute;inset:0;background:rgba(224,82,82,.75)}
   .sq .dot{position:absolute;width:30%;height:30%;border-radius:50%;background:rgba(20,40,10,.28);pointer-events:none;z-index:2}
   .sq .ring{position:absolute;inset:3%;border-radius:50%;border:5px solid rgba(20,40,10,.28);pointer-events:none;z-index:2}
+  .sq .ctl{position:absolute;width:34%;height:34%;border-radius:50%;background:rgba(246,170,0,.55);
+    border:2px solid rgba(160,100,0,.8);pointer-events:none;z-index:2}
   .sq svg.piece{width:88%;height:88%;position:relative;z-index:1;pointer-events:none;
     filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
   .arrow{position:absolute;inset:0;pointer-events:none;z-index:3}
+  .pop{position:absolute;left:10px;right:10px;bottom:10px;z-index:5;background:rgba(24,22,20,.96);
+    border:2px solid var(--green);border-radius:14px;padding:12px 14px;display:none;cursor:pointer;
+    box-shadow:0 8px 28px rgba(0,0,0,.55)}
+  .pop.show{display:flex;gap:12px;align-items:center;animation:popin .18s ease-out}
+  @keyframes popin{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
+  .pop .ic{flex:0 0 46px;line-height:0}
+  .pop .ic svg{width:46px;height:46px}
+  .pop .mv{font-size:20px;font-weight:800}
+  .pop .mv .ok{color:var(--good)}
+  .pop .wy{color:var(--text);font-size:15px;line-height:1.35;margin-top:2px}
+  .pop .tap{color:var(--muted);font-size:11.5px;margin-top:5px}
   .prompt{background:var(--panel);border-radius:12px;padding:14px;margin-top:12px;text-align:center;min-height:86px;
     display:flex;flex-direction:column;justify-content:center;gap:4px}
   .prompt .big{font-size:24px;font-weight:800}
   .prompt .why{color:var(--muted);font-size:14.5px;line-height:1.35}
   .prompt .big.ok{color:var(--good)} .prompt .big.no{color:var(--bad)}
+  .plan{text-align:left;margin:8px auto 2px;max-width:420px}
+  .plan div{font-size:15.5px;line-height:1.45;padding:5px 0;border-top:1px solid var(--panel2)}
   .row{display:flex;gap:8px;margin-top:10px}
   .row button{flex:1;font:inherit;font-weight:700;font-size:15px;border:0;border-radius:12px;padding:12px 0;
     cursor:pointer;background:var(--panel2);color:var(--text)}
@@ -65,24 +82,26 @@
   .moves span.cur{background:var(--green);color:#fff}
   .moves span.mine{color:var(--text)}
   .foot{color:var(--muted);font-size:12.5px;text-align:center;margin-top:18px;line-height:1.5}
-  @media (max-width:400px){ .card .nm{font-size:13.5px} .prompt .big{font-size:21px} }
+  @media (max-width:400px){ .card .nm{font-size:13.5px} .prompt .big{font-size:21px} .modes button{font-size:13px} }
 </style>
 </head>
 <body>
 <h1>♟ Chess Openings</h1>
-<p class="sub">Pick one. Play it. That's it.</p>
+<p class="sub">Pick one. Play it. That's it. <span class="streak" id="streak"></span></p>
 
 <div class="cards" id="cards"></div>
 
 <div class="modes">
-  <button id="modeGuided" class="on">▶ Play guided</button>
+  <button id="modeGuided" class="on">▶ Guided</button>
   <button id="modeTest">★ Test me</button>
+  <button id="modeDrill">🎯 Weak moves</button>
 </div>
 
 <div class="bar" id="barTop"></div>
 <div class="boardwrap" id="boardwrap">
   <div class="board" id="board"></div>
   <svg class="arrow" id="arrow" viewBox="0 0 8 8" preserveAspectRatio="none"></svg>
+  <div class="pop" id="pop"></div>
 </div>
 <div class="bar" id="barBot"></div>
 
@@ -99,43 +118,49 @@
 
 <script>
 "use strict";
-/* ---------- data: u=UCI, s=SAN, w=one-line why (your moves) ---------- */
+/* ---------- data: u=UCI, s=SAN, w=one-line why ---------- */
 const OPENINGS=[
- {id:"london",name:"London",color:"w",tag:"Best first opening. Same setup every game.",moves:[
-  {u:"d2d4",s:"d4",w:"Take the centre."},{u:"d7d5",s:"d5"},
-  {u:"c1f4",s:"Bf4",w:"Bishop out early, before e3 locks it in."},{u:"g8f6",s:"Nf6"},
-  {u:"e2e3",s:"e3",w:"Open the other bishop's door."},{u:"e7e6",s:"e6"},
-  {u:"g1f3",s:"Nf3",w:"Knight toward the centre."},{u:"c7c5",s:"c5"},
-  {u:"c2c3",s:"c3",w:"Hold d4. Your pyramid: c3–d4–e3."},{u:"b8c6",s:"Nc6"},
-  {u:"b1d2",s:"Nbd2",w:"Second knight joins, supports e4/e5."},{u:"f8d6",s:"Bd6"},
-  {u:"f4g3",s:"Bg3",w:"Trade offer? No — keep your good bishop."},{u:"e8g8",s:"O-O"},
-  {u:"f1d3",s:"Bd3",w:"Aim at h7, the weak square near his king."},{u:"b7b6",s:"b6"},
-  {u:"f3e5",s:"Ne5",w:"Knight lands in the centre. Hard to kick out."},{u:"c8b7",s:"Bb7"},
-  {u:"f2f4",s:"f4",w:"Back up the knight. Now you're attacking."}
+ {id:"london",name:"London",color:"w",tag:"Best first opening. Same setup every game.",
+  plan:["🏰 King castled, pyramid c3–d4–e3 holds the centre","♞ Knight sits on e5, backed by f4 — hard to kick out","🎯 Attack h7 with Bd3 + Qd1–h5 ideas; break with e4 later"],
+  moves:[
+  {u:"d2d4",s:"d4",w:"Take the centre. This pawn is your anchor all game."},{u:"d7d5",s:"d5",w:"He grabs centre too. Fine — your setup doesn't care."},
+  {u:"c1f4",s:"Bf4",w:"Bishop out NOW, before e3 locks it in. It eyes c7."},{u:"g8f6",s:"Nf6",w:"He develops and watches e4/h5."},
+  {u:"e2e3",s:"e3",w:"Open the other bishop's door. Pyramid starts."},{u:"e7e6",s:"e6",w:"He frees his bishop — and locks in the other one."},
+  {u:"g1f3",s:"Nf3",w:"Knight toward the centre, guards d4 and h4."},{u:"c7c5",s:"c5",w:"He attacks your d4 pawn from the side."},
+  {u:"c2c3",s:"c3",w:"Hold d4. Pyramid complete: c3–d4–e3."},{u:"b8c6",s:"Nc6",w:"More pressure on d4. Your pyramid holds it."},
+  {u:"b1d2",s:"Nbd2",w:"Second knight joins — supports e4 and e5 jumps."},{u:"f8d6",s:"Bd6",w:"He offers a bishop trade. You don't want it."},
+  {u:"f4g3",s:"Bg3",w:"Step aside, keep your good bishop. It still eyes c7."},{u:"e8g8",s:"O-O",w:"His king tucks away on the kingside."},
+  {u:"f1d3",s:"Bd3",w:"Aim at h7 — the weak square next to his king."},{u:"b7b6",s:"b6",w:"He prepares to fianchetto his bishop."},
+  {u:"f3e5",s:"Ne5",w:"Knight lands in the centre. Attacking c6 and f7."},{u:"c8b7",s:"Bb7",w:"His bishop joins the long diagonal."},
+  {u:"f2f4",s:"f4",w:"Back up the knight with a pawn. Now you're attacking."}
  ]},
- {id:"caro",name:"Caro-Kann",color:"b",tag:"Solid first defence for Black.",moves:[
-  {u:"e2e4",s:"e4"},{u:"c7c6",s:"c6",w:"Prepare d5 without trapping your bishop."},
-  {u:"d2d4",s:"d4"},{u:"d7d5",s:"d5",w:"Challenge the centre."},
-  {u:"b1c3",s:"Nc3"},{u:"d5e4",s:"dxe4",w:"Take it — he must spend a move recapturing."},
-  {u:"c3e4",s:"Nxe4"},{u:"c8f5",s:"Bf5",w:"Bishop OUT first. This is the Caro-Kann point."},
-  {u:"e4g3",s:"Ng3"},{u:"f5g6",s:"Bg6",w:"Step back, stay outside the pawn chain."},
-  {u:"h2h4",s:"h4"},{u:"h7h6",s:"h6",w:"Give your bishop a hiding square on h7."},
-  {u:"g1f3",s:"Nf3"},{u:"b8d7",s:"Nd7",w:"Knight out, ready to challenge e5."},
-  {u:"h4h5",s:"h5"},{u:"g6h7",s:"Bh7",w:"Safe. He pushed pawns, you lost nothing."},
-  {u:"f1d3",s:"Bd3"},{u:"h7d3",s:"Bxd3",w:"Trade his best bishop for yours."},
-  {u:"d1d3",s:"Qxd3"},{u:"e7e6",s:"e6",w:"Open the last bishop. Solid wall, no weaknesses."}
+ {id:"caro",name:"Caro-Kann",color:"b",tag:"Solid first defence for Black.",
+  plan:["🧱 Wall with no weaknesses — bishop escaped before e6","♞ Knights to d7 and f6, then challenge his centre","🎯 Break with c5 later; endgames usually favour you"],
+  moves:[
+  {u:"e2e4",s:"e4",w:"He takes the centre. You have a plan for this."},{u:"c7c6",s:"c6",w:"Prepare d5 — without trapping your bishop like the French."},
+  {u:"d2d4",s:"d4",w:"Big centre. You're about to challenge it."},{u:"d7d5",s:"d5",w:"Challenge the centre. He must decide now."},
+  {u:"b1c3",s:"Nc3",w:"He defends e4 with the knight."},{u:"d5e4",s:"dxe4",w:"Take it — he spends a move recapturing."},
+  {u:"c3e4",s:"Nxe4",w:"Knight lands centre, eyeing your kingside."},{u:"c8f5",s:"Bf5",w:"Bishop OUT first. This is the whole Caro-Kann point."},
+  {u:"e4g3",s:"Ng3",w:"He attacks your bishop. Just step back."},{u:"f5g6",s:"Bg6",w:"Stay outside the pawn chain, keep the diagonal."},
+  {u:"h2h4",s:"h4",w:"He threatens h5 to trap your bishop."},{u:"h7h6",s:"h6",w:"Give your bishop a hiding square on h7."},
+  {u:"g1f3",s:"Nf3",w:"He develops. Nothing scary."},{u:"b8d7",s:"Nd7",w:"Knight out, ready to challenge e5 and support c5."},
+  {u:"h4h5",s:"h5",w:"He pushes again — your bishop just drops back."},{u:"g6h7",s:"Bh7",w:"Safe. He pushed pawns, you lost nothing."},
+  {u:"f1d3",s:"Bd3",w:"He offers the bishop trade."},{u:"h7d3",s:"Bxd3",w:"Take it — trade his best bishop for yours."},
+  {u:"d1d3",s:"Qxd3",w:"Queen recaptures, a bit exposed."},{u:"e7e6",s:"e6",w:"Open the last bishop. Solid wall, no weaknesses."}
  ]},
- {id:"dragon",name:"Dragon",color:"b",tag:"Spicy. Sharp races, learn later.",moves:[
-  {u:"e2e4",s:"e4"},{u:"c7c5",s:"c5",w:"Fight for d4 from the side. Sicilian."},
-  {u:"g1f3",s:"Nf3"},{u:"d7d6",s:"d6",w:"Support c5, open your bishop."},
-  {u:"d2d4",s:"d4"},{u:"c5d4",s:"cxd4",w:"Trade your c-pawn for his centre pawn."},
-  {u:"f3d4",s:"Nxd4"},{u:"g8f6",s:"Nf6",w:"Attack e4. He must defend."},
-  {u:"b1c3",s:"Nc3"},{u:"g7g6",s:"g6",w:"The Dragon: bishop fianchetto coming."},
-  {u:"c1e3",s:"Be3"},{u:"f8g7",s:"Bg7",w:"Your dragon bishop. It breathes down the long diagonal."},
-  {u:"f2f3",s:"f3"},{u:"e8g8",s:"O-O",w:"King safe. Now the race begins."},
-  {u:"d1d2",s:"Qd2"},{u:"b8c6",s:"Nc6",w:"Pressure d4, develop with tempo."},
-  {u:"f1c4",s:"Bc4"},{u:"c8d7",s:"Bd7",w:"Connect rooks, aim at the queenside."},
-  {u:"e1c1",s:"O-O-O"},{u:"a8c8",s:"Rc8",w:"Rook on the c-file. Attack his king, he attacks yours."}
+ {id:"dragon",name:"Dragon",color:"b",tag:"Spicy. Sharp races, learn later.",
+  plan:["🐉 Dragon bishop on g7 breathes down the long diagonal","🏰 He castles long, you attack his king with Rc8 + pawn pushes","⚠️ Race: he storms your king too — every tempo counts"],
+  moves:[
+  {u:"e2e4",s:"e4",w:"He takes the centre. Sicilian time."},{u:"c7c5",s:"c5",w:"Fight for d4 from the side. The Sicilian."},
+  {u:"g1f3",s:"Nf3",w:"He prepares d4."},{u:"d7d6",s:"d6",w:"Support c5, open your bishop's path."},
+  {u:"d2d4",s:"d4",w:"He opens the centre."},{u:"c5d4",s:"cxd4",w:"Trade your c-pawn for his centre pawn. Good deal."},
+  {u:"f3d4",s:"Nxd4",w:"Knight centre — strong, but a target."},{u:"g8f6",s:"Nf6",w:"Attack e4. He must defend it."},
+  {u:"b1c3",s:"Nc3",w:"He defends e4 and develops."},{u:"g7g6",s:"g6",w:"The Dragon: bishop fianchetto coming."},
+  {u:"c1e3",s:"Be3",w:"He builds toward the Yugoslav Attack."},{u:"f8g7",s:"Bg7",w:"Your dragon bishop. It breathes down the diagonal."},
+  {u:"f2f3",s:"f3",w:"He guards e4 and prepares g4 pawn storm."},{u:"e8g8",s:"O-O",w:"King safe. Now the race begins."},
+  {u:"d1d2",s:"Qd2",w:"He lines up Bh6 to trade your dragon."},{u:"b8c6",s:"Nc6",w:"Pressure d4, develop with tempo."},
+  {u:"f1c4",s:"Bc4",w:"Bishop eyes f7 — watch that square."},{u:"c8d7",s:"Bd7",w:"Connect rooks, aim at his queenside king."},
+  {u:"e1c1",s:"O-O-O",w:"He castles long. Opposite kings = pawn race."},{u:"a8c8",s:"Rc8",w:"Rook on the c-file. Attack his king, he attacks yours."}
  ]}
 ];
 const NAMES={k:"King",q:"Queen",r:"Rook",b:"Bishop",n:"Knight",p:"Pawn"};
@@ -162,7 +187,7 @@ function pieceSVG(t,color){
 
 /* ---------- board logic ---------- */
 const FILES="abcdefgh";
-const sqXY=s=>[FILES.indexOf(s[0]),8-(+s[1])];           // file 0-7, row 0-7 (rank8=0)
+const sqXY=s=>[FILES.indexOf(s[0]),8-(+s[1])];
 const xySq=(x,y)=>FILES[x]+(8-y);
 function startBoard(){
   const back=["r","n","b","q","k","b","n","r"], b=[];
@@ -177,13 +202,13 @@ function applyUCI(b,u){
   const [fx,fy]=sqXY(u.slice(0,2)),[tx,ty]=sqXY(u.slice(2,4));
   const pc=b[fy][fx], cap=b[ty][tx];
   b[ty][tx]=pc; b[fy][fx]=null;
-  if(pc&&pc.t==="k"&&Math.abs(tx-fx)===2){               // castling rook
+  if(pc&&pc.t==="k"&&Math.abs(tx-fx)===2){
     if(tx===6){b[ty][5]=b[ty][7];b[ty][7]=null;}
     if(tx===2){b[ty][3]=b[ty][0];b[ty][0]=null;}
   }
   return cap;
 }
-function pseudoMoves(b,x,y){                               // dots for test mode
+function pseudoMoves(b,x,y){
   const pc=b[y][x]; if(!pc)return[];
   const out=[],dir=pc.c==="w"?-1:1,startRow=pc.c==="w"?6:1;
   const inside=(a,c)=>a>=0&&a<8&&c>=0&&c<8;
@@ -208,30 +233,76 @@ function pseudoMoves(b,x,y){                               // dots for test mode
   }
   return out;
 }
+function attacks(b,x,y){ /* squares this piece controls, incl. defended own pieces */
+  const pc=b[y][x]; if(!pc)return[];
+  const out=[],dir=pc.c==="w"?-1:1;
+  const inside=(a,c)=>a>=0&&a<8&&c>=0&&c<8;
+  if(pc.t==="p"){[-1,1].forEach(dx=>{if(inside(x+dx,y+dir))out.push([x+dx,y+dir]);});return out;}
+  if(pc.t==="n"||pc.t==="k"){
+    const ds=pc.t==="n"?[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]]
+      :[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+    ds.forEach(d=>{if(inside(x+d[0],y+d[1]))out.push([x+d[0],y+d[1]]);});
+    return out;
+  }
+  const dirs=pc.t==="b"?[[1,1],[1,-1],[-1,1],[-1,-1]]
+    :pc.t==="r"?[[1,0],[-1,0],[0,1],[0,-1]]
+    :[[1,1],[1,-1],[-1,1],[-1,-1],[1,0],[-1,0],[0,1],[0,-1]];
+  dirs.forEach(d=>{let a=x+d[0],c=y+d[1];
+    while(inside(a,c)){out.push([a,c]);if(b[c][a])break;a+=d[0];c+=d[1];}});
+  return out;
+}
 
 /* ---------- state ---------- */
 let cur=OPENINGS[0], mode="guided", board, ply, sel, mistakes, hints, busy, done, lastMove, badSq;
+let ctl=[], popTimer=null, popNext=null, drillQueue=[], drillPos=0;
 const $=id=>document.getElementById(id);
 const store={
   get(){try{return JSON.parse(localStorage.getItem("chess-openings-progress")||"{}");}catch(e){return{};}},
   set(v){try{localStorage.setItem("chess-openings-progress",JSON.stringify(v));}catch(e){}}
 };
 const myTurn=()=>ply<cur.moves.length && ((ply%2===0?"w":"b")===cur.color);
+const weakOf=o=>{const pr=store.get()[o.id]||{};return pr.weak||{};};
+const weakCount=o=>Object.values(weakOf(o)).reduce((a,n)=>a+n,0);
+function recordWeak(delta){
+  const p=store.get(), pr=p[cur.id]||{guided:0,tests:0,stars:0};
+  pr.weak=pr.weak||{};
+  pr.weak[ply]=Math.max(0,(pr.weak[ply]||0)+delta);
+  if(!pr.weak[ply])delete pr.weak[ply];
+  p[cur.id]=pr; store.set(p);
+}
+const todayStr=()=>{const d=new Date();return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();};
+function touchStreak(isTest){
+  const p=store.get(), m=p._meta||{streak:0,last:"",testDate:""};
+  const t=todayStr(), y=new Date(Date.now()-864e5);
+  const yStr=y.getFullYear()+"-"+(y.getMonth()+1)+"-"+y.getDate();
+  if(m.last!==t){m.streak=(m.last===yStr)?(m.streak||0)+1:1;m.last=t;}
+  if(isTest)m.testDate=t;
+  p._meta=m; store.set(p); renderStreak();
+}
+function renderStreak(){
+  const m=store.get()._meta||{};
+  const goal=m.testDate===todayStr();
+  $("streak").textContent=(m.streak?"🔥 "+m.streak+" day"+(m.streak>1?"s":"")+" · ":"")
+    +"Today: 1 test "+(goal?"✓ done":"○");
+}
 
 function renderCards(){
   const p=store.get();
   $("cards").innerHTML=OPENINGS.map(o=>{
-    const pr=p[o.id]||{}, st=pr.stars||0;
+    const pr=p[o.id]||{}, st=pr.stars||0, wk=weakCount(o);
     return '<button class="card'+(o===cur?" on":"")+'" data-id="'+o.id+'">'
       +'<span class="badge '+o.color+'">'+(o.color==="w"?"WHITE":"BLACK")+'</span>'
       +'<div class="nm">'+o.name+'</div><div class="tag">'+o.tag+'</div>'
-      +'<div class="stars">'+"★".repeat(st)+'<span class="off">'+"★".repeat(3-st)+"</span></div></button>";
+      +'<div class="stars">'+"★".repeat(st)+'<span class="off">'+"★".repeat(3-st)+"</span></div>"
+      +'<div class="weak">'+(wk?"🎯 "+wk+" weak":"")+'</div></button>';
   }).join("");
   document.querySelectorAll(".card").forEach(el=>el.onclick=()=>{
     cur=OPENINGS.find(o=>o.id===el.dataset.id); restart();
   });
+  const wk=weakCount(cur);
+  $("modeDrill").textContent="🎯 Weak"+(wk?" ("+wk+")":"");
 }
-function capturedBy(color){ // pieces `color` has captured
+function capturedBy(color){
   const start={p:8,n:2,b:2,r:2,q:1}, left={p:0,n:0,b:0,r:0,q:0};
   board.flat().forEach(pc=>{if(pc&&pc.c!==color&&left[pc.t]!==undefined)left[pc.t]++;});
   const out=[];
@@ -265,7 +336,8 @@ function renderBoard(){
     if(f===0)h+='<span class="coord rank">'+(8-y)+'</span>';
     if(r===7)h+='<span class="coord file">'+FILES[x]+'</span>';
     if(pc)h+=pieceSVG(pc.t,pc.c);
-    if(dots.some(m=>m[0]===x&&m[1]===y))h+=pc?'<span class="ring"></span>':'<span class="dot"></span>';
+    if(ctl.some(m=>m[0]===x&&m[1]===y))h+='<span class="ctl"></span>';
+    else if(dots.some(m=>m[0]===x&&m[1]===y))h+=pc?'<span class="ring"></span>':'<span class="dot"></span>';
     d.innerHTML=h;
     d.onclick=()=>tap(x,y);
     el.appendChild(d);
@@ -274,7 +346,7 @@ function renderBoard(){
 }
 function renderArrow(){
   const a=$("arrow");
-  if(mode!=="guided"||done||!myTurn()){a.innerHTML="";return;}
+  if(mode!=="guided"||done||!myTurn()||ctl.length){a.innerHTML="";return;}
   const u=cur.moves[ply].u, flip=cur.color==="b";
   const P=s=>{const[x,y]=sqXY(s);return[flip?7-x:x,flip?7-y:y];};
   const [fx,fy]=P(u.slice(0,2)),[tx,ty]=P(u.slice(2,4));
@@ -296,57 +368,109 @@ function prompt(big,why,cls){
   $("prompt").innerHTML='<div class="big '+(cls||"")+'">'+big+'</div>'
     +(why?'<div class="why">'+why+'</div>':"");
 }
+/* explanation pop-up: why + amber dots = squares the piece now controls */
+function showPop(m,pcType,next){
+  const [tx,ty]=sqXY(m.u.slice(2,4));
+  ctl=attacks(board,tx,ty);
+  renderBoard();
+  const pop=$("pop");
+  pop.innerHTML='<div class="ic">'+pieceSVG(pcType,cur.color)+'</div><div>'
+    +'<div class="mv"><span class="ok">✓</span> '+m.s+'</div>'
+    +'<div class="wy">'+(m.w||"")+'</div>'
+    +'<div class="tap">🟠 = squares it now controls · tap to continue</div></div>';
+  pop.classList.add("show");
+  popNext=next;
+  clearTimeout(popTimer);
+  popTimer=setTimeout(continuePop,2400);
+}
+function continuePop(){
+  clearTimeout(popTimer);
+  $("pop").classList.remove("show");
+  ctl=[]; renderBoard();
+  const n=popNext; popNext=null;
+  if(n)n();
+}
+$("pop").onclick=continuePop;
+
 function nextPrompt(){
   if(done)return;
   if(!myTurn()){prompt("Opponent is moving…","");return;}
   const m=cur.moves[ply], [fx,fy]=sqXY(m.u.slice(0,2)), pc=board[fy][fx];
   if(mode==="guided")prompt(NAMES[pc.t]+" → "+m.u.slice(2,4),"Tap the highlighted piece, then the square.");
+  else if(mode==="drill")prompt("🎯 Weak move "+(drillPos+1)+" / "+drillQueue.length,"Find the "+cur.name+" move.");
   else prompt("Your move","Find the "+cur.name+" move."+(mistakes?" Mistakes: "+mistakes:""));
 }
+function planHTML(){
+  return '<div class="plan">'+cur.plan.map(l=>"<div>"+l+"</div>").join("")+"</div>";
+}
 function finish(){
-  done=true;
+  done=true; touchStreak(mode==="test");
   const p=store.get(), pr=p[cur.id]||{guided:0,tests:0,stars:0};
   if(mode==="guided"){pr.guided=(pr.guided||0)+1;
-    prompt("✓ "+cur.name+" done","Now try Test me — same moves, no arrow.","ok");}
+    $("prompt").innerHTML='<div class="big ok">✓ '+cur.name+' done</div>'+planHTML()
+      +'<div class="why">Now try Test me — same moves, no arrow.</div>';}
   else{
     const stars=mistakes===0&&hints===0?3:(mistakes<=2?2:1);
     pr.tests=(pr.tests||0)+1; pr.stars=Math.max(pr.stars||0,stars);
-    prompt("★".repeat(stars)+"☆".repeat(3-stars),
-      mistakes===0?"Perfect run. This opening is yours.":mistakes+" mistake"+(mistakes>1?"s":"")+" — run it again.","ok");
+    $("prompt").innerHTML='<div class="big ok">'+"★".repeat(stars)+"☆".repeat(3-stars)+"</div>"+planHTML()
+      +'<div class="why">'+(mistakes===0?"Perfect run. This opening is yours."
+        :mistakes+" mistake"+(mistakes>1?"s":"")+" — they're saved under 🎯 Weak moves.")+"</div>";
   }
   p[cur.id]=pr; store.set(p); renderCards(); renderBoard();
 }
-function advance(){ // after any move lands
+function advance(){
   renderBoard();
   if(ply>=cur.moves.length){finish();return;}
   if(!myTurn()){
-    busy=true; prompt("Opponent plays "+cur.moves[ply].s,"");
+    busy=true;
+    prompt("He plays "+cur.moves[ply].s,cur.moves[ply].w||"");
     setTimeout(()=>{
       const u=cur.moves[ply].u, [fx,fy]=sqXY(u.slice(0,2)),[tx,ty]=sqXY(u.slice(2,4));
       applyUCI(board,u); lastMove=[fx,fy,tx,ty]; ply++; busy=false;
       renderBoard();
       if(ply>=cur.moves.length)finish(); else nextPrompt();
-    },750);
+    },900);
   }else nextPrompt();
 }
+function setupDrill(){
+  if(drillPos>=drillQueue.length){
+    done=true; touchStreak(false);
+    const wk=weakCount(cur);
+    prompt(wk?"🎯 Drill done":"🎉 No weak moves left",
+      wk?wk+" still weak — drill again to clear them.":"Every "+cur.name+" move is solid. Test me for 3 stars.","ok");
+    renderCards(); renderBoard(); return;
+  }
+  ply=drillQueue[drillPos];
+  board=startBoard(); lastMove=null;
+  for(let i=0;i<ply;i++){
+    const u=cur.moves[i].u,[fx,fy]=sqXY(u.slice(0,2)),[tx,ty]=sqXY(u.slice(2,4));
+    applyUCI(board,u); lastMove=[fx,fy,tx,ty];
+  }
+  sel=null; badSq=null; ctl=[]; busy=false; done=false;
+  renderBoard(); nextPrompt();
+}
 function tap(x,y){
-  if(busy||done||!myTurn())return;
+  if(busy||done||!myTurn()||ctl.length)return;
   const m=cur.moves[ply], [fx,fy]=sqXY(m.u.slice(0,2)),[tx,ty]=sqXY(m.u.slice(2,4));
   const pc=board[y][x];
   if(sel&&sel[0]===x&&sel[1]===y){sel=null;renderBoard();return;}
   if(sel){
     if(sel[0]===fx&&sel[1]===fy&&x===tx&&y===ty){          // correct
-      applyUCI(board,m.u); lastMove=[fx,fy,tx,ty]; sel=null; badSq=null; ply++;
+      const pcType=board[fy][fx].t;
+      applyUCI(board,m.u); lastMove=[fx,fy,tx,ty]; sel=null; badSq=null;
+      if(mode==="drill")recordWeak(-1);
+      ply++;
       renderBoard();
-      prompt("✓ "+m.s,m.w||"","ok");
-      busy=true; setTimeout(()=>{busy=false;advance();},1100);
+      busy=true;
+      showPop(m,pcType,()=>{busy=false;
+        if(mode==="drill"){drillPos++;setupDrill();}else advance();});
       return;
     }
     if(pc&&pc.c===cur.color){sel=[x,y];renderBoard();return;}
-    if(mode==="test"){                                       // wrong target
-      mistakes++; badSq=[x,y]; sel=null; renderBoard();
-      prompt("✕ Not this opening's move","Mistakes: "+mistakes+". Try again.","no");
-      setTimeout(()=>{badSq=null;renderBoard();if(!done)nextPrompt();},900);
+    if(mode==="test"||mode==="drill"){                       // wrong target
+      mistakes++; recordWeak(+1); badSq=[x,y]; sel=null; renderBoard(); renderCards();
+      prompt("✕ Not this opening's move","Saved to 🎯 Weak moves. Try again.","no");
+      setTimeout(()=>{badSq=null;renderBoard();if(!done)nextPrompt();},1000);
       return;
     }
     sel=null;renderBoard();return;                           // guided: ignore
@@ -360,17 +484,36 @@ function tap(x,y){
   }
 }
 function restart(){
+  clearTimeout(popTimer); $("pop").classList.remove("show");
   board=startBoard(); ply=0; sel=null; mistakes=0; hints=0; busy=false; done=false;
-  lastMove=null; badSq=null;
-  renderCards(); renderBoard(); advance();
+  lastMove=null; badSq=null; ctl=[];
+  renderCards(); renderStreak();
+  if(mode==="drill"){
+    drillQueue=Object.keys(weakOf(cur)).map(Number).sort((a,b)=>a-b);
+    drillPos=0;
+    if(!drillQueue.length){
+      done=true; renderBoard();
+      prompt("🎉 No weak moves yet","Play Test me — moves you miss land here for drilling.","ok");
+      return;
+    }
+    setupDrill(); return;
+  }
+  renderBoard(); advance();
 }
-$("modeGuided").onclick=()=>{mode="guided";$("modeGuided").classList.add("on");$("modeTest").classList.remove("on");restart();};
-$("modeTest").onclick=()=>{mode="test";$("modeTest").classList.add("on");$("modeGuided").classList.remove("on");restart();};
+function setMode(m){
+  mode=m;
+  [["modeGuided","guided"],["modeTest","test"],["modeDrill","drill"]].forEach(([id,v])=>
+    $(id).classList.toggle("on",v===m));
+  restart();
+}
+$("modeGuided").onclick=()=>setMode("guided");
+$("modeTest").onclick=()=>setMode("test");
+$("modeDrill").onclick=()=>setMode("drill");
 $("btnRestart").onclick=restart;
 $("btnHint").onclick=()=>{
-  if(done||busy||!myTurn())return;
+  if(done||busy||!myTurn()||ctl.length)return;
   const m=cur.moves[ply],[fx,fy]=sqXY(m.u.slice(0,2));
-  if(mode==="test")hints++;
+  if(mode!=="guided")hints++;
   sel=[fx,fy]; renderBoard();
   prompt("💡 "+NAMES[board[fy][fx].t]+" → "+m.u.slice(2,4),m.w||"");
 };
