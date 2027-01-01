@@ -53,6 +53,15 @@
   .sq.l .coord{color:var(--dark)} .sq.d .coord{color:var(--light)}
   .sq.last::before,.sq.sel::before{content:"";position:absolute;inset:0;background:var(--hl)}
   .sq.bad::before{content:"";position:absolute;inset:0;background:rgba(224,82,82,.75)}
+  .sq.threat{box-shadow:inset 0 0 0 4px rgba(224,82,82,.85)}
+  .sq.hang{box-shadow:inset 0 0 0 5px #e05252;animation:hangpulse .9s ease-in-out infinite alternate}
+  @keyframes hangpulse{from{box-shadow:inset 0 0 0 3px rgba(224,82,82,.55)}to{box-shadow:inset 0 0 0 6px #e05252}}
+  .cands{display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap}
+  .cands button{font:inherit;font-weight:800;font-size:16px;border:2px solid var(--panel2);border-radius:12px;
+    padding:11px 18px;cursor:pointer;background:var(--panel2);color:var(--text)}
+  .cands button.on{border-color:var(--amber);background:#4a4232}
+  .prompt .row button{font:inherit;font-weight:700;font-size:15px;border:0;border-radius:12px;padding:12px 0;
+    cursor:pointer;background:var(--panel2);color:var(--text)}
   .sq .dot{position:absolute;width:30%;height:30%;border-radius:50%;background:rgba(20,40,10,.28);pointer-events:none;z-index:2}
   .sq .ring{position:absolute;inset:3%;border-radius:50%;border:5px solid rgba(20,40,10,.28);pointer-events:none;z-index:2}
   .sq .ctl{position:absolute;width:34%;height:34%;border-radius:50%;background:rgba(246,170,0,.55);
@@ -621,7 +630,8 @@ let hist=[], baseUcis=[], node=null, furthest=0, popPly=null, finishCounted=fals
 let drillQueue=[], drillPos=0, trapIdx=0, timer=null;
 let whatIf=false;
 let bot={strength:"medium",hist:[],over:false,start:null,pending:null};
-let think={stage:0,score:0,book:null,hinted:false};
+let think={level:0,phase:"look",points:0,maxPoints:2,seq:[],candidates:[],threat:null,lastKey:""};
+let extraArrows=[];
 const $=id=>document.getElementById(id);
 const store={
   get(){try{return JSON.parse(localStorage.getItem("chess-openings-progress")||"{}");}catch(e){return{};}},
@@ -779,7 +789,13 @@ function renderChips(){
     });
   }else if(mode==="think"){
     el.className="chips show";
-    el.innerHTML='<button id="chipNewThink">🔀 New position</button>';
+    const un=thinkStore().unlocked||1, lv=think.level||un;
+    el.innerHTML=[1,2,3].map(n=>'<button data-lv="'+n+'" class="'+(n===lv?"on":"")+'"'
+      +(n>un?" disabled style=\"opacity:.45\"":"")+'>'+(n>un?"🔒":"🔭")+" Level "+n+"</button>").join("")
+      +'<button id="chipNewThink">🔀 New position</button>';
+    el.querySelectorAll("button[data-lv]").forEach(b=>b.onclick=()=>{
+      if(+b.dataset.lv<=(thinkStore().unlocked||1)){think.level=+b.dataset.lv;startThink();}
+    });
     $("chipNewThink").onclick=()=>startThink();
   }else{el.className="chips";el.innerHTML="";}
 }
@@ -817,6 +833,10 @@ function renderBoard(){
     if(lastMove&&((lastMove[0]===x&&lastMove[1]===y)||(lastMove[2]===x&&lastMove[3]===y)))d.classList.add("last");
     if(sel&&sel[0]===x&&sel[1]===y)d.classList.add("sel");
     if(badSq&&badSq[0]===x&&badSq[1]===y)d.classList.add("bad");
+    if(mode==="think"&&think.phase==="look"&&think.threat){
+      const a=think.threat.attacked.find(a=>a[0]===x&&a[1]===y);
+      if(a)d.classList.add(a[2]?"hang":"threat");
+    }
     let h="";
     if(f===0)h+='<span class="coord rank">'+(8-y)+'</span>';
     if(r===7)h+='<span class="coord file">'+FILES[x]+'</span>';
@@ -842,6 +862,7 @@ function drawArrow(uci,color){
 }
 function renderArrow(){
   const a=$("arrow"); let h="";
+  for(const ea of extraArrows)h+=drawArrow(ea.uci,ea.color);
   if(arrowOverride)h+=drawArrow(arrowOverride.uci,arrowOverride.color);
   else if(hintArrow)h+=drawArrow(hintArrow,"rgba(129,182,76,.95)");
   else if((mode==="guided"||mode==="traps")&&!done&&myTurnLesson()&&!ctl.length&&popPly===null&&!whatIf)
@@ -851,6 +872,7 @@ function renderArrow(){
 function renderMoves(){
   let sans=[];
   if(mode==="bot")sans=bot.hist.map(h=>h.san);
+  else if(mode==="think")sans=think.seq||[];
   else if(isLesson())sans=hist.map(n=>n.s);
   $("moves").innerHTML=sans.map((s,i)=>{
     const mine=((baseUcis.length+i)%2===0?"w":"b")===cur.color||mode==="bot"&&bot.hist[i]&&bot.hist[i].mine;
@@ -877,7 +899,7 @@ function showPop(o){
     sfx("click"); o.buttons[+btn.dataset.i].fn();
   });
 }
-function hidePop(){$("pop").classList.remove("show");popPly=null;ctl=[];arrowOverride=null;}
+function hidePop(){$("pop").classList.remove("show");popPly=null;ctl=[];arrowOverride=null;extraArrows=[];}
 function renderNav(){
   if(mode==="bot"){
     $("btnBack").disabled=!bot.hist.some(h=>h.mine)||busy;
@@ -1176,55 +1198,343 @@ function resignBot(){
   renderBoard();
 }
 
-/* ---------- think ahead ---------- */
+/* ---------- think ahead: look, preview, predict, plan ---------- */
+function thinkStore(){
+  const p=store.get();
+  return p._think||{unlocked:1,best:{},rounds:0};
+}
+function saveThinkStore(t){
+  const p=store.get(); p._think=t; store.set(p);
+}
+/* What is he threatening? Attacked pieces, hanging ones, mate threats. */
+function analyzeThreat(p,color){
+  const enemy=opp(color), attacked=[];
+  for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+    const pc=p.b[y][x];
+    if(!pc||pc.c!==color||pc.t==="k")continue;
+    if(isAttacked(p.b,x,y,enemy))
+      attacked.push([x,y,!isAttacked(p.b,x,y,color)]);
+  }
+  /* if he moved now, could he mate or win big? */
+  const po=clonePos(p); po.turn=enemy; po.ep=null;
+  const oppBest=engineBest(po,2,0);
+  let mateThreat=false;
+  if(oppBest.move){
+    const after=applyMove(po,oppBest.move);
+    mateThreat=inCheckPos(after,color)&&legalMoves(after).length===0;
+  }
+  if(mateThreat){
+    const[kx,ky]=kingSq(p.b,color);
+    return{target:[kx,ky],piece:"k",hanging:true,mate:true,
+      attacker:[oppBest.move.fx,oppBest.move.fy],
+      attackerPiece:p.b[oppBest.move.fy][oppBest.move.fx].t,
+      attacked:attacked.concat([[kx,ky,true]]),
+      label:"Checkmate threat! "+toSAN(po,oppBest.move)+" ends the game if you ignore it."};
+  }
+  if(!attacked.length)return null;
+  const weight=a=>{
+    const pc=p.b[a[1]][a[0]]; let w=VAL[pc.t]*(a[2]?3:1);
+    if(pc.t==="p"&&(xySq(a[0],a[1])==="f7"||xySq(a[0],a[1])==="f2"))w+=2.5; /* king's weak pawn */
+    return w;
+  };
+  const tgt=attacked.slice().sort((a,b)=>weight(b)-weight(a))[0];
+  const pc=p.b[tgt[1]][tgt[0]];
+  /* who attacks it? prefer the piece he just moved, else cheapest attacker */
+  let attackers=[];
+  for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+    const ap=p.b[y][x];
+    if(ap&&ap.c===enemy&&attacks(p.b,x,y).some(a=>a[0]===tgt[0]&&a[1]===tgt[1]))
+      attackers.push([x,y,ap.t]);
+  }
+  attackers.sort((a,b)=>VAL[a[2]]-VAL[b[2]]);
+  if(lastMove){
+    const just=attackers.find(a=>a[0]===lastMove[2]&&a[1]===lastMove[3]);
+    if(just)attackers=[just].concat(attackers.filter(a=>a!==just));
+  }
+  const atk=attackers[0];
+  const weakPawn=pc.t==="p"&&(xySq(tgt[0],tgt[1])==="f7"||xySq(tgt[0],tgt[1])==="f2");
+  const label="His "+NAMES[atk[2]].toLowerCase()+" attacks your "+NAMES[pc.t].toLowerCase()
+    +" on "+xySq(tgt[0],tgt[1])
+    +(tgt[2]?" — and nobody defends it! 😱"
+      :weakPawn?" — the weak pawn next to the king."
+      :". It's defended — for now.");
+  return{target:[tgt[0],tgt[1]],piece:pc.t,hanging:!!tgt[2],mate:false,
+    attacker:[atk[0],atk[1]],attackerPiece:atk[2],attacked,label};
+}
+const thinkPools={};
+function thinkPool(){
+  if(thinkPools[cur.id])return thinkPools[cur.id];
+  const spots=[], seen=new Set();
+  const sources=[];
+  cur.lines.forEach((line,li)=>sources.push({ucis:line.map(m=>m.u),line}));
+  TRAPS[cur.id].forEach(t=>sources.push({
+    ucis:t.setup.concat(t.line.map(m=>m.u)),
+    line:t.setup.map(u=>({u,s:"",w:""})).concat(t.line)}));
+  for(const src of sources){
+    let p=startPos();
+    for(let i=0;i<src.ucis.length;i++){
+      const turn=i%2===0?"w":"b";
+      if(turn===cur.color&&i>=4){
+        const key=src.ucis.slice(0,i).join(" ");
+        if(!seen.has(key)){
+          seen.add(key);
+          const savedLast=lastMove;
+          lastMove=i?(()=>{const a=sqXY(src.ucis[i-1].slice(0,2)),b=sqXY(src.ucis[i-1].slice(2,4));
+            return[a[0],a[1],b[0],b[1]];})():null;
+          const th=analyzeThreat(p,cur.color);
+          lastMove=savedLast;
+          if(th)spots.push({prefix:src.ucis.slice(0,i),ply:i,line:src.line,threat:th,key});
+        }
+      }
+      p=applyUCIpos(p,src.ucis[i]);
+    }
+  }
+  thinkPools[cur.id]=spots;
+  return spots;
+}
+function engineTop(p,n,depth,includeUci){
+  const scored=legalMoves(p).map(m=>({move:m,uci:moveUCI(m),san:toSAN(p,m),
+    score:evalAfter(p,m,depth||2)}));
+  scored.sort((a,b)=>b.score-a.score);
+  let top=scored.slice(0,n);
+  if(includeUci&&!top.some(c=>c.uci===includeUci)){
+    const book=scored.find(c=>c.uci===includeUci);
+    if(book&&scored[0].score-book.score<=120)top=top.slice(0,n-1).concat([book]);
+  }
+  return{top,best:scored[0]};
+}
 function startThink(){
-  const line=cur.lines[0];
-  const spots=[];
-  line.forEach((m,i)=>{if(i>=2&&((i%2===0?"w":"b")===cur.color))spots.push(i);});
-  const idx=spots[Math.floor(Math.random()*spots.length)];
-  pos=startPos(); baseUcis=[]; hist=[]; lastMove=null; sel=null; ctl=[]; hintArrow=null;
-  for(let i=0;i<idx;i++){const m=findMove(pos,line[i].u);pos=applyMove(pos,m);lastMove=[m.fx,m.fy,m.tx,m.ty];}
-  think={stage:0,score:0,book:line[idx].u,hinted:false};
+  const ts=thinkStore();
+  if(!think.level)think.level=ts.unlocked||1;
+  think.level=Math.min(think.level,ts.unlocked||1);
+  const pool=thinkPool();
+  let spot=pool[Math.floor(Math.random()*pool.length)];
+  if(pool.length>1&&spot.key===think.lastKey)
+    spot=pool[(pool.indexOf(spot)+1)%pool.length];
+  pos=startPos(); baseUcis=[]; hist=[]; sel=null; ctl=[]; hintArrow=null;
+  arrowOverride=null; extraArrows=[]; badSq=null; lastMove=null;
+  for(const u of spot.prefix){
+    const m=findMove(pos,u); pos=applyMove(pos,m);
+    lastMove=[m.fx,m.fy,m.tx,m.ty];
+  }
+  const line=spot.line, ply=spot.ply;
+  think={level:think.level,phase:"look",points:0,
+    maxPoints:think.level===1?2:think.level===2?3:4,
+    seq:[],candidates:[],threat:analyzeThreat(pos,cur.color)||spot.threat,
+    lastKey:spot.key,tries:0,hintedStep:false,mistakes:0,
+    bookUci:line[ply]?line[ply].u:null,bookWhy:line[ply]?line[ply].w:"",
+    bookReplyUci:line[ply+1]?line[ply+1].u:null,
+    bookNextUci:line[ply+2]?line[ply+2].u:null,
+    followedBook:false,previewUci:null,posBefore:null,expectedReply:null};
   busy=false; done=false;
-  renderChips(); renderBoard(); thinkPrompt();
+  renderChips(); renderBoard();
+  prompt("👀 Look first","Red rings = pieces he attacks. Tap the one really in danger.");
 }
-function thinkPrompt(){
-  const labels=["🔭 1/3 · Your move","🔭 2/3 · Predict HIS best reply","🔭 3/3 · And your next move?"];
-  const whys=["Find the strongest move in this "+cur.name+" position.",
-    "Tap his piece and where he'll move it. Think like the opponent.",
-    "Finish the line. Score so far: "+think.score+"/2"];
-  prompt(labels[think.stage],whys[think.stage]);
+function thinkLookTap(x,y){
+  const th=think.threat;
+  if(th.target[0]===x&&th.target[1]===y){
+    if(think.tries===0&&!think.hintedStep)think.points++;
+    sfx("correct"); busy=true; sel=null; badSq=null;
+    extraArrows=[{uci:xySq(th.attacker[0],th.attacker[1])+xySq(th.target[0],th.target[1]),
+      color:"rgba(224,82,82,.95)"}];
+    showPop({warn:th.hanging,
+      icon:pieceSVG(th.piece,cur.color),
+      title:"✓ That's the threat",
+      why:th.label+" Now find a move that deals with it — or improves while it's safe.",
+      tap:"🔴 arrow = his attack",
+      buttons:[{label:"Find my move ▶",cls:"next",fn:()=>{
+        hidePop(); busy=false; think.phase="choose"; think.tries=0; think.hintedStep=false;
+        setupThinkCandidates(); thinkChoosePrompt();
+      }}]});
+    renderBoard();
+  }else{
+    think.tries++; sfx("wrong"); badSq=[x,y];
+    if(think.tries>=2){
+      extraArrows=[{uci:xySq(th.attacker[0],th.attacker[1])+xySq(th.target[0],th.target[1]),
+        color:"rgba(224,82,82,.95)"}];
+      prompt("👀 Follow the red arrow","That piece is the one in danger. Tap it.");
+    }else{
+      prompt("👀 Not that one","Which piece has no defender — or is worth the most?");
+    }
+    renderBoard();
+    setTimeout(()=>{badSq=null;if(mode==="think"&&think.phase==="look")renderBoard();},900);
+  }
 }
-function thinkMove(m){
-  const best=engineBest(pos,3,0);
-  const loss=best.score-evalAfter(pos,m,3);
-  const good=loss<=60||(think.stage===0&&moveUCI(m)===think.book);
-  if(good&&!think.hinted)think.score++;
-  sfx(good?"correct":"wrong");
-  const bestSan=toSAN(pos,best.move);
-  arrowOverride={uci:moveUCI(best.move),color:good?"rgba(129,182,76,.95)":"rgba(224,82,82,.95)"};
-  const cap=pos.b[best.move.ty][best.move.tx];
-  const stageDone=think.stage;
-  pos=applyMove(pos,best.move);
-  lastMove=[best.move.fx,best.move.fy,best.move.tx,best.move.ty];
-  sel=null; busy=true;
-  moveSfx(best.move,cap,pos);
-  showPop({
-    icon:pieceSVG(pos.b[best.move.ty][best.move.tx].t,opp(pos.turn)),
-    title:(good?"✓ ":"✕ Best was ")+bestSan,
-    why:good?"You saw it. That's thinking ahead."
-      :(stageDone===1?"He'd play that — now you know what to expect.":"That was the move. See why before you tap Next."),
-    buttons:[{label:stageDone>=2?"See score ▶":"Next ▶",cls:"next",fn:()=>{
-      hidePop(); busy=false; think.hinted=false; think.stage++;
-      if(think.stage>2){
-        done=true;
-        prompt("🔭 "+think.score+" / 3",think.score===3?"Perfect vision. Try another position."
-          :think.score===2?"Strong. One more position?"
-          :"This is the muscle. Another position — it gets easier.",think.score>=2?"ok":"");
-        sfx("complete"); renderBoard();
-      }else{renderBoard();thinkPrompt();}
+function setupThinkCandidates(){
+  const book=think.phase==="choose"?think.bookUci
+    :(think.followedBook?think.bookNextUci:null);
+  const{top,best}=engineTop(pos,3,2,book);
+  think.candidates=top; think.bestScore=best.score; think.previewUci=null;
+  think.posBefore=clonePos(pos);
+}
+function thinkChoosePrompt(previewText){
+  const title=think.phase==="next"?"🔭 And your next move?":"♟ Your move";
+  const sub=previewText||"Tap a candidate to preview his reply. Then play your pick on the board.";
+  $("prompt").innerHTML='<div class="big">'+title+'</div><div class="why">'+sub+'</div>'
+    +'<div class="cands">'+think.candidates.map((c,i)=>
+      '<button data-i="'+i+'" class="'+(c.uci===think.previewUci?"on":"")+'">'+c.san+"</button>").join("")
+    +"</div>";
+  $("prompt").querySelectorAll(".cand-btn,.cands button").forEach(b=>
+    b.onclick=()=>previewCandidate(+b.dataset.i));
+  renderBoard();
+}
+function previewCandidate(i){
+  const c=think.candidates[i]; if(!c)return;
+  think.previewUci=c.uci; sfx("click");
+  const after=applyMove(think.posBefore,c.move);
+  const reply=engineBest(after,2,0);
+  extraArrows=[{uci:c.uci,color:"rgba(129,182,76,.95)"}];
+  let text="You play "+c.san+".";
+  badSq=null;
+  if(reply.move){
+    extraArrows.push({uci:moveUCI(reply.move),color:"rgba(224,82,82,.95)"});
+    const cap=after.b[reply.move.ty][reply.move.tx];
+    if(cap)badSq=[reply.move.tx,reply.move.ty];
+    text+=" He replies "+toSAN(after,reply.move)
+      +(cap?" — taking your "+NAMES[cap.t].toLowerCase()+"!":"")+". Still like it?";
+  }
+  sel=[c.move.fx,c.move.fy];
+  thinkChoosePrompt(text+" Play it on the board, or preview another.");
+}
+function moveWhy(m,before,after,isBook){
+  if(isBook&&think.phase==="choose"&&think.bookWhy)return think.bookWhy;
+  const pc=before.b[m.fy][m.fx], cap=before.b[m.ty][m.tx];
+  const bits=[];
+  if(m.castle)bits.push("King safe, rook joins the game.");
+  else if(cap)bits.push("Wins the "+NAMES[cap.t].toLowerCase()+" on "+xySq(m.tx,m.ty)+".");
+  if(inCheckPos(after,after.turn))bits.push("Check — he must react to you.");
+  const th=think.threat;
+  if(th&&m.fx===th.target[0]&&m.fy===th.target[1]&&!m.castle)
+    bits.push("Your "+NAMES[pc.t].toLowerCase()+" steps out of danger.");
+  else if(th&&!isAttacked(after.b,th.target[0],th.target[1],opp(cur.color)))
+    bits.push("The threat is gone.");
+  else if(th&&isAttacked(after.b,th.target[0],th.target[1],cur.color)&&th.hanging)
+    bits.push("Now your "+NAMES[th.piece].toLowerCase()+" is defended.");
+  if(!bits.length&&(pc.t==="n"||pc.t==="b"))bits.push("Develops toward the centre, ready for the plan.");
+  if(!bits.length&&pc.t==="p")bits.push("Pawn break — opens lines and grabs space.");
+  if(!bits.length)bits.push("Solid and active. Keeps your "+cur.name+" plan rolling.");
+  return bits.slice(0,2).join(" ");
+}
+function thinkChooseMove(m){
+  const before=think.posBefore, uci=moveUCI(m);
+  const book=think.phase==="choose"?think.bookUci
+    :(think.followedBook?think.bookNextUci:null);
+  const isBook=uci===book;
+  const loss=isBook?0:think.bestScore-evalAfter(before,m,2);
+  const after=applyMove(before,m);
+  const reply=engineBest(after,2,0);
+  const san=toSAN(before,m), cap=before.b[m.ty][m.tx];
+  sel=null; badSq=null; extraArrows=[];
+  if(loss>180){
+    /* blunder: show the punishment, then retry the step */
+    think.tries++; think.mistakes++; sfx("wrong"); busy=true;
+    pos=clonePos(after); lastMove=[m.fx,m.fy,m.tx,m.ty];
+    if(reply.move)extraArrows=[{uci:moveUCI(reply.move),color:"rgba(224,82,82,.95)"}];
+    const rCap=reply.move?after.b[reply.move.ty][reply.move.tx]:null;
+    showPop({warn:true,
+      icon:pieceSVG(before.b[m.fy][m.fx].t,cur.color),
+      title:"👎 "+san+" gets punished",
+      why:(reply.move?"He plays "+toSAN(after,reply.move)
+        +(rCap?" and takes your "+NAMES[rCap.t].toLowerCase():"")+". ":"")
+        +"Look at the candidates again — preview his reply before you commit.",
+      tap:"🔴 arrow = his punishment",
+      buttons:[{label:"↩ Try again",cls:"next",fn:()=>{
+        hidePop(); busy=false; pos=clonePos(before); lastMove=null;
+        setupThinkCandidates(); thinkChoosePrompt("Same position. Preview a candidate first this time.");
+      }}]});
+    renderBoard(); return;
+  }
+  const good=loss<=80;
+  if(good&&think.tries===0&&!think.hintedStep)think.points++;
+  if(think.phase==="choose")think.followedBook=isBook;
+  think.seq.push(san);
+  pos=clonePos(after); lastMove=[m.fx,m.fy,m.tx,m.ty];
+  moveSfx(m,cap,pos); sfx(good?"correct":"click");
+  busy=true;
+  if(reply.move)extraArrows=[{uci:moveUCI(reply.move),color:"rgba(224,82,82,.95)"}];
+  const isLast=think.level===1||think.phase==="next";
+  showPop({warn:!good,
+    icon:pieceSVG(after.b[m.ty][m.tx].t,cur.color),
+    title:(good?"✓ ":"😐 ")+san,
+    why:moveWhy(m,before,after,isBook)
+      +(reply.move?" Expect "+toSAN(after,reply.move)+" back.":""),
+    tap:reply.move?"🔴 arrow = what to expect":"" ,
+    buttons:[{label:isLast?"See stars ▶":"Predict his reply ▶",cls:"next",fn:()=>{
+      hidePop(); busy=false;
+      if(isLast){thinkFinish();return;}
+      think.phase="predict"; think.tries=0; think.hintedStep=false;
+      think.expectedReply=reply.move?{uci:moveUCI(reply.move),san:toSAN(after,reply.move)}:null;
+      renderBoard();
+      prompt("🔭 Predict his reply","Tap his piece, then where he'll move it. Think like him: what does he want?");
     }}]});
   renderBoard();
+}
+function thinkPredictMove(m){
+  const before=clonePos(pos), uci=moveUCI(m);
+  const best=engineBest(before,2,0);
+  const loss=best.score-evalAfter(before,m,2);
+  const bookReply=think.followedBook?think.bookReplyUci:null;
+  const good=loss<=80||uci===bookReply||(think.expectedReply&&uci===think.expectedReply.uci);
+  sel=null; badSq=null;
+  if(!good&&think.tries===0){
+    think.tries++; think.mistakes++; sfx("wrong");
+    const th=analyzeThreat((()=>{const q=clonePos(before);q.turn=cur.color;return q;})(),cur.color);
+    if(th)extraArrows=[{uci:xySq(th.attacker[0],th.attacker[1])+xySq(th.target[0],th.target[1]),
+      color:"rgba(224,82,82,.95)"}];
+    prompt("🔭 Not his best","He wants something bigger. Follow the red arrow — what is he attacking?");
+    renderBoard(); return;
+  }
+  const playMove=good?m:best.move;
+  if(good&&think.tries===0&&!think.hintedStep)think.points++;
+  const san=toSAN(before,playMove), cap=before.b[playMove.ty][playMove.tx];
+  think.seq.push(san);
+  pos=applyMove(before,playMove);
+  lastMove=[playMove.fx,playMove.fy,playMove.tx,playMove.ty];
+  moveSfx(playMove,cap,pos); sfx(good?"correct":"wrong");
+  busy=true; extraArrows=[];
+  const why=cap?"He takes your "+NAMES[cap.t].toLowerCase()+" — material first, always check captures."
+    :inCheckPos(pos,pos.turn)?"Check! Forcing moves come first in his head too."
+    :playMove.castle?"King safety before anything fancy."
+    :"His most active move — improving his worst piece / hitting your centre.";
+  const isLast=think.level===2;
+  showPop({warn:!good,
+    icon:pieceSVG(pos.b[playMove.ty][playMove.tx].t,opp(cur.color)),
+    title:(good?"✓ You read him: ":"He plays ")+san,
+    why:why+(good?" That's thinking ahead.":" Now you've seen it — next time you'll spot it."),
+    buttons:[{label:isLast?"See stars ▶":"Your next move ▶",cls:"next",fn:()=>{
+      hidePop(); busy=false;
+      if(isLast){thinkFinish();return;}
+      think.phase="next"; think.tries=0; think.hintedStep=false;
+      setupThinkCandidates(); thinkChoosePrompt();
+    }}]});
+  renderBoard();
+}
+function thinkFinish(){
+  done=true; think.phase="done"; hidePop();
+  const ratio=think.points/think.maxPoints;
+  const stars=ratio>=1?3:ratio>=.6?2:1;
+  const ts=thinkStore();
+  ts.rounds=(ts.rounds||0)+1;
+  ts.best=ts.best||{};
+  ts.best[think.level]=Math.max(ts.best[think.level]||0,stars);
+  let unlockedNow=false;
+  if(stars>=2&&think.level>=(ts.unlocked||1)&&ts.unlocked<3){
+    ts.unlocked=think.level+1; unlockedNow=true;
+  }
+  saveThinkStore(ts); touchStreak(false); sfx("complete");
+  renderChips(); renderBoard();
+  const lesson=think.level===1?"Look first, then move. That habit saves pieces."
+    :think.level===2?"You looked AND predicted. That's real chess vision."
+    :"Three moves deep. You're planning, not reacting.";
+  $("prompt").innerHTML='<div class="big ok">'+"★".repeat(stars)+"☆".repeat(3-stars)+"</div>"
+    +'<div class="why">Level '+think.level+" · "+think.points+"/"+think.maxPoints
+    +" first-try points. "+lesson
+    +(unlockedNow?" 🔓 Level "+ts.unlocked+" unlocked!":"")+"</div>"
+    +'<div class="row"><button id="btnThinkAgain">🔀 New position</button>'
+    +(unlockedNow?'<button id="btnThinkLevelUp">Level '+ts.unlocked+" ▶</button>":"")
+    +"</div>";
+  $("btnThinkAgain").onclick=()=>startThink();
+  if(unlockedNow)$("btnThinkLevelUp").onclick=()=>{think.level=ts.unlocked;startThink();};
 }
 
 /* ---------- what if ---------- */
@@ -1263,13 +1573,18 @@ function tap(x,y){
   if(busy||done||popPly!==null)return;
   const sideColor=mode==="think"?pos.turn:cur.color;
   const pc=pos.b[y][x];
+  if(mode==="think"&&think.phase==="look"){thinkLookTap(x,y);return;}
   if(sel&&sel[0]===x&&sel[1]===y){sel=null;renderBoard();return;}
   if(sel){
     const m=legalTargets(sel[0],sel[1]).find(mv=>mv.tx===x&&mv.ty===y&&(!mv.promo||mv.promo==="q"));
     if(m){
       if(whatIf){whatIfMove(m);return;}
       if(mode==="bot"){playerBotMove(m);return;}
-      if(mode==="think"){thinkMove(m);return;}
+      if(mode==="think"){
+        if(think.phase==="predict")thinkPredictMove(m);
+        else thinkChooseMove(m);
+        return;
+      }
       const child=node.children.find(c=>c.u===moveUCI(m));
       if(child){lessonCorrect(child,m);return;}
       if(mode==="test"||mode==="drill"){lessonWrong(x,y);return;}
@@ -1359,9 +1674,20 @@ function initUI(){
       renderBoard(); return;
     }
     if(mode==="think"){
-      const best=engineBest(pos,3,0);
-      hintArrow=moveUCI(best.move); think.hinted=true;
-      prompt("💡 "+toSAN(pos,best.move),"Hint used — this one won't score.");
+      think.hintedStep=true;
+      if(think.phase==="look"&&think.threat){
+        const th=think.threat;
+        extraArrows=[{uci:xySq(th.attacker[0],th.attacker[1])+xySq(th.target[0],th.target[1]),
+          color:"rgba(224,82,82,.95)"}];
+        prompt("💡 Follow the red arrow","Tap that piece. Hint used — no point for this step.");
+      }else if(think.phase==="predict"){
+        const best=engineBest(pos,2,0);
+        hintArrow=moveUCI(best.move);
+        prompt("💡 He wants "+toSAN(pos,best.move),"Hint used — no point for this step.");
+      }else if(think.candidates.length){
+        previewCandidate(0);
+        return;
+      }
       renderBoard(); return;
     }
     if(!myTurnLesson())return;
@@ -1384,7 +1710,7 @@ function initUI(){
 if(typeof document!=="undefined")initUI();
 if(typeof module!=="undefined")module.exports={
   OPENINGS,TRAPS,startPos,legalMoves,applyMove,applyUCIpos,findMove,moveUCI,
-  toSAN,evaluate,engineBest,evalAfter,perft,search
+  toSAN,evaluate,engineBest,evalAfter,perft,search,analyzeThreat,thinkPool,engineTop
 };
 
 </script>
